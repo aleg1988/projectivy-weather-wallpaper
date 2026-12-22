@@ -352,7 +352,7 @@ def describe_weather(now, w):
         and humidity is not None and humidity >= 90
     ):
         parts.append("fog banks drifting through low areas and between trees")
-    elif humidity is not None and dew is not None and humidity >= 96 and abs(temp - dew) <= 1.5:
+    elif temp is not None and humidity is not None and dew is not None and humidity >= 96 and abs(temp - dew) <= 1.5:
         parts.append("moist air with possible delicate mist near water")
 
     if code in (56, 57, 66, 67):
