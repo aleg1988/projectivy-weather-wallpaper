@@ -305,16 +305,49 @@ def describe_weather(now, w):
             parts.append("light atmospheric haze in the distance")
 
     if wind is not None:
-        if wind < 5:
-            parts.append("calm air and nearly still foliage")
-        elif wind < 15:
-            parts.append("gentle breeze moving leaves and grass")
-        elif wind < 30:
-            parts.append("fresh wind visibly moving tree crowns and water")
-        elif wind < 45:
-            parts.append("strong wind bending branches and roughening water")
+        season = season_name(now.month)
+        if season == "winter":
+            wind_phrases = (
+                "cold still air, bare branches and dormant grass nearly motionless",
+                "light winter breeze stirring bare branches and dry dormant grass",
+                "brisk winter wind swaying bare branches and moving dry grass",
+                "strong winter wind bending flexible bare branches and roughening exposed water",
+                "very strong winter wind bending trees and driving loose surface snow only where snow is present"
+            )
+        elif season == "spring":
+            wind_phrases = (
+                "still spring air and delicate new growth nearly motionless",
+                "light spring breeze stirring fresh leaves and young grass",
+                "brisk spring wind moving young tree crowns and rippling water",
+                "strong spring wind bending flexible branches and roughening water",
+                "very strong spring wind bending tree crowns and sweeping across open terrain"
+            )
+        elif season == "summer":
+            wind_phrases = (
+                "still summer air and nearly motionless foliage",
+                "gentle summer breeze moving leaves and grass",
+                "fresh summer wind visibly moving tree crowns and rippling water",
+                "strong summer wind bending branches and roughening water",
+                "very strong summer wind bending tree crowns and sweeping across open terrain"
+            )
         else:
-            parts.append("very strong wind with trees bending under the gusts")
+            wind_phrases = (
+                "still autumn air and nearly motionless foliage",
+                "light autumn breeze stirring fading leaves and dry grass",
+                "fresh autumn wind moving tree crowns and carrying a few fallen leaves",
+                "strong autumn wind bending branches and scattering fallen leaves",
+                "very strong autumn wind bending trees and sweeping leaves across open ground"
+            )
+        if wind < 5:
+            parts.append(wind_phrases[0])
+        elif wind < 15:
+            parts.append(wind_phrases[1])
+        elif wind < 30:
+            parts.append(wind_phrases[2])
+        elif wind < 45:
+            parts.append(wind_phrases[3])
+        else:
+            parts.append(wind_phrases[4])
     if gust is not None and gust >= 30:
         parts.append(f"wind gusts reaching about {gust:.0f} km/h")
     if direction is not None and wind is not None and wind >= 10:
