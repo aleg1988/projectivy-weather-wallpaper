@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Independent portrait weather wallpaper generator for iPhone.
-
-Reuses the existing Projectivy weather logic and Cloudflare credentials, but
-keeps its output, scene history, and publishing path separate from the TV job.
-"""
+"""Independent portrait weather wallpaper generator for iPhone."""
 import argparse
 import json
 import os
@@ -14,7 +10,8 @@ from pathlib import Path
 import weather_prompt_generator as gen
 
 HOME = Path.home()
-LOCATION_FILE = HOME / "weather_location.json"
+# Separate from the TV's weather_location.json.
+LOCATION_FILE = HOME / "iphone_weather_location.json"
 DEFAULT_OUTPUT = Path("/var/www/html/iphone-wallpapers")
 ENV_FILE = Path("/etc/cloudflare-ai.env")
 WIDTH = 888
@@ -41,7 +38,7 @@ IPHONE_STYLE = (
 
 
 def load_location():
-    """Read the TV location without changing its file; otherwise use Kharkiv."""
+    """Read only the iPhone location file; fall back to Kharkiv."""
     try:
         data = json.loads(LOCATION_FILE.read_text(encoding="utf-8"))
         label = str(data["label"]).strip()[:100]
@@ -125,7 +122,7 @@ def main():
     args = parser.parse_args()
 
     if not (256 <= args.width <= 1920 and 256 <= args.height <= 1920):
-        parser.error("Cloudflare FLUX.2 Klein 4B requires width and height from 256 to 1920.")
+        parser.error("Width and height must be from 256 to 1920.")
     lat, lon, timezone, place = load_location()
     now, weather, daily, timezone, forecast_time = gen.fetch_weather(lat, lon, timezone)
     outdir = Path(args.output_dir)
@@ -139,8 +136,8 @@ def main():
     print("Scene:", scene)
     print("Weather:", gen.describe_weather(now, weather))
     print("Image size:", f"{args.width}x{args.height}")
-    print("\nPROMPT:\n" + prompt)
     if args.dry_run:
+        print("\nPROMPT:\n" + prompt)
         return
 
     env = gen.load_env(args.env)
