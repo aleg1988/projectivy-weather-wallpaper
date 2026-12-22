@@ -1,6 +1,5 @@
 package tv.projectivy.plugin.wallpaperprovider.weather
 
-import android.content.Context
 import android.util.Log
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -18,7 +17,7 @@ object LocationSyncClient {
     private val executor = Executors.newSingleThreadExecutor()
     @Volatile private var lastSuccessfulPayload: String? = null
 
-    fun sync(context: Context, label: String, latitude: Double, longitude: Double) {
+    fun sync(label: String, latitude: Double, longitude: Double) {
         val token = BuildConfig.LOCATION_SYNC_TOKEN
         if (token.isBlank()) {
             Log.w(TAG, "Sync skipped: LOCATION_SYNC_TOKEN is not configured in this build")
