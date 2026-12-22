@@ -21,21 +21,30 @@ fi
 
 cp -a "$CONF" "$BACKUP"
 python3 - "$CONF" "$TMP" <<'PY'
+import re
 import sys
+
 src, dst = sys.argv[1:3]
-s = open(src, encoding="utf-8").read()
-block = """location = /api/iphone-location {
-    proxy_pass http://127.0.0.1:8092/location;
-    proxy_set_header Authorization $http_authorization;
-    proxy_set_header Content-Type $content_type;
-    client_max_body_size 4k;
-}
+with open(src, encoding="utf-8") as f:
+    s = f.read()
+
+block = """    location = /api/iphone-location {
+        proxy_pass http://127.0.0.1:8092/location;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header Content-Type $content_type;
+        client_max_body_size 4k;
+    }
 
 """
-needle = "location / { return 404; }"
-if needle not in s:
-    raise SystemExit("ERROR: expected insertion point not found; original config untouched")
-open(dst, "w", encoding="utf-8").write(s.replace(needle, block + needle, 1))
+# Insert immediately before the root location, preserving all existing routes.
+pattern = re.compile(r"(?m)^[ \t]*location[ \t]+/[ \t]*\{")
+match = pattern.search(s)
+if not match:
+    raise SystemExit("ERROR: root location block not found; original config untouched")
+s = s[:match.start()] + block + s[match.start():]
+
+with open(dst, "w", encoding="utf-8") as f:
+    f.write(s)
 PY
 
 install -o root -g root -m 0644 "$TMP" "$CONF"
