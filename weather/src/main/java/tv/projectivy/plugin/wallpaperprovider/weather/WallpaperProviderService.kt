@@ -453,6 +453,12 @@ class WallpaperProviderService : Service() {
             PreferencesManager.activeLatitude = null
             PreferencesManager.activeLongitude = null
             PreferencesManager.activeLabel = null
+            LocationSyncClient.sync(
+                this,
+                PreferencesManager.placeLabel,
+                PreferencesManager.latitude,
+                PreferencesManager.longitude
+            )
             return
         }
 
@@ -482,6 +488,7 @@ class WallpaperProviderService : Service() {
         PreferencesManager.activeLatitude = chosen.latitude
         PreferencesManager.activeLongitude = chosen.longitude
         PreferencesManager.activeLabel = chosen.label
+        LocationSyncClient.sync(this, chosen.label, chosen.latitude, chosen.longitude)
     }
 
     /**
