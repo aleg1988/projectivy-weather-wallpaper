@@ -252,11 +252,11 @@ def moon_description(now, weather=None):
     if illumination < 0.08:
         light_text = "very little natural moonlight; keep the night genuinely dark"
     elif illumination < 0.30:
-        light_text = "faint natural moonlight, with deep dark shadows"
+        light_text = "extremely faint moonlight; most of the landscape remains nearly black, with only tiny restrained highlights"
     elif illumination < 0.65:
-        light_text = "moderate natural moonlight, restrained silver-blue highlights"
+        light_text = "weak moonlight only; preserve very dark shadows and near-black terrain, with a few faint silver-blue highlights"
     else:
-        light_text = "stronger natural moonlight, softly illuminating exposed terrain without looking like daylight"
+        light_text = "even under a bright moon, keep the overall landscape dark; moonlight creates only narrow dim silver-blue highlights, never broad illumination"
 
     return (
         f"local clock time {now:%H:%M}; lunar phase {phase_name}, "
@@ -614,10 +614,29 @@ def make_prompt(now, weather, daily, scene):
         "landscape features. Do not add unforecast precipitation, snow, lightning "
         "or extreme wind. Keep all atmospheric effects physically plausible."
     )
+    night_rules = ""
+    if "night" in time_text.lower() or "twilight" in time_text.lower():
+        night_rules = (
+            "NIGHT EXPOSURE OVERRIDE: This is a genuinely dark rural night, not "
+            "blue-hour, not dusk, not twilight and not a bright cinematic night. "
+            "Render the overall image at very low nighttime luminance. The sky "
+            "must be deep navy to almost black, not bright blue or glowing. "
+            "Mountains, trees, road and banks must read mostly as dark silhouettes "
+            "with only subtle detail visible where faint natural light reaches. "
+            "Do not brighten the foreground to make details visible. No ambient "
+            "fill light, no artificial lights, no illuminated horizon, no glowing "
+            "clouds and no daylight-like exposure. Moonlight, if physically "
+            "available, may create only small dim highlights on a few exposed "
+            "surfaces; it must not illuminate the whole landscape. Clouds block "
+            "moonlight rather than glowing. Preserve deep black shadows across "
+            "most of the scene. The image should look unmistakably like a quiet "
+            "rural night viewed by a human eye after dark. "
+        )
     return (
         STYLE + "\n\nLANDSCAPE: " + scene + ".\n"
         + "SEASON: " + season + ".\n"
         + "TIME AND LIGHT: " + time_text + ".\n"
+        + night_rules
         + "CURRENT WEATHER: " + weather_text + ".\n"
         + "STRICT SEASONAL AND WEATHER RULES: " + rules + "\n"
         + "COMPOSITION RULES: Keep all three signature elements clearly readable "
