@@ -225,6 +225,35 @@ class WallpaperProviderService : Service() {
             selectActiveLocation()
             dropCachesIfLocationChanged()
 
+            // VPS mode uses the image generated on the user's server directly.
+            // It bypasses local rendering and weather APIs; the downloader checks
+            // the VPS image validator and only transfers the JPEG when it changes.
+            if (PreferencesManager.backgroundSource == Backgrounds.SOURCE_VPS) {
+                val vpsFile = VpsWallpaperClient.fetch(this@WallpaperProviderService)
+                if (vpsFile != null) {
+                    val vpsUri = FileProvider.getUriForFile(
+                        this@WallpaperProviderService,
+                        "$packageName.fileprovider",
+                        vpsFile
+                    )
+                    grantUriPermission(
+                        PROJECTIVY_PACKAGE, vpsUri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                    return listOf(
+                        Wallpaper(
+                            uri = vpsUri.toString(),
+                            type = WallpaperType.IMAGE,
+                            displayMode = WallpaperDisplayMode.CROP,
+                            title = "VPS weather wallpaper",
+                            source = "http://92.5.105.14/wallpapers/latest.jpg",
+                            author = "Weather generator on VPS"
+                        )
+                    )
+                }
+                // First download unavailable: fall through to the built-in
+                // illustrated scene so the provider still has a usable image.
+            }
+
             val conditions = currentConditions() ?: return emptyList()
 
             // Scheduled update check. Fires on a worker thread and only records
