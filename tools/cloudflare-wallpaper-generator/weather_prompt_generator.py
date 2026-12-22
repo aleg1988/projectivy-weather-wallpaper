@@ -118,10 +118,10 @@ WEATHER_SCENES = {
         "a broad valley with a winding river, reflective paths and distant hills softened by rainfall"
     ],
     "snow": [
-        "a broad mountain valley with visible falling snow and layered snow-covered slopes",
-        "a quiet forest lake framed by snow-laden conifers and delicate falling flakes",
-        "a winding river through a snow-covered woodland valley beneath a textured winter sky",
-        "a rocky mountain pass with drifting snowfall, dark evergreen groups and deep atmospheric layers"
+        "a broad mountain valley with visible falling snow; ground cover only where measured snow depth supports it",
+        "a quiet forest lake beneath delicate falling flakes, with vegetation remaining consistent with the season",
+        "a winding river through a seasonal woodland valley beneath falling snow, without invented snow accumulation",
+        "a rocky mountain pass with drifting snowfall, seasonal vegetation and snow accumulation limited to measured conditions"
     ],
     "thunderstorm": [
         "a vast valley beneath towering layered storm clouds, with distant lightning illuminating the far horizon",
