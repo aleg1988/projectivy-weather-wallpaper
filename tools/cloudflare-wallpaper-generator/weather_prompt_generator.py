@@ -216,10 +216,63 @@ def fetch_weather(lat, lon, timezone):
     return now, hour, daily, data.get("timezone", tz_name), times[idx]
 
 
+def moon_description(now, weather=None):
+    # Approximate lunar phase from the synodic month; sufficient for visual lighting.
+    import math
+    epoch = datetime(2000, 1, 6, 18, 14, tzinfo=now.tzinfo)
+    synodic_month = 29.530588853
+    age = ((now - epoch).total_seconds() / 86400.0) % synodic_month
+    phase = age / synodic_month
+    illumination = (1.0 - math.cos(2.0 * math.pi * phase)) / 2.0
+    if illumination < 0.04:
+        phase_name = "new moon"
+    elif illumination > 0.96:
+        phase_name = "full moon"
+    elif phase < 0.25:
+        phase_name = "waxing crescent"
+    elif phase < 0.5:
+        phase_name = "waxing gibbous"
+    elif phase < 0.75:
+        phase_name = "waning gibbous"
+    else:
+        phase_name = "waning crescent"
+
+    weather = weather or {}
+    cloud = weather.get("cloud_cover")
+    low = weather.get("cloud_cover_low")
+    mid = weather.get("cloud_cover_mid")
+    high = weather.get("cloud_cover_high")
+    cloud_values = [v for v in (cloud, low, mid, high) if v is not None]
+    cloud_text = (
+        "cloud layers may obscure or diffuse moonlight"
+        if cloud_values and max(float(v) for v in cloud_values) >= 65
+        else "relatively clear sky allows moonlight through"
+    )
+
+    if illumination < 0.08:
+        light_text = "very little natural moonlight; keep the night genuinely dark"
+    elif illumination < 0.30:
+        light_text = "faint natural moonlight, with deep dark shadows"
+    elif illumination < 0.65:
+        light_text = "moderate natural moonlight, restrained silver-blue highlights"
+    else:
+        light_text = "stronger natural moonlight, softly illuminating exposed terrain without looking like daylight"
+
+    return (
+        f"local clock time {now:%H:%M}; lunar phase {phase_name}, "
+        f"approximately {illumination * 100:.0f}% illuminated; {light_text}; "
+        f"{cloud_text}. Show a visible moon only if it is plausibly above the "
+        "local horizon at this time. Moonlight must affect only surfaces that "
+        "could naturally receive it; never invent a bright moonlit sky during "
+        "a new moon or when dense clouds hide the moon."
+    )
+
+
 def time_description(now, daily, weather=None):
     sunrise = daily.get("sunrise")
     sunset = daily.get("sunset")
     cloud = (weather or {}).get("cloud_cover")
+    lunar_context = moon_description(now, weather)
     if cloud is None:
         light = "natural atmospheric lighting"
     elif cloud <= 20:
@@ -267,11 +320,11 @@ def time_description(now, daily, weather=None):
             )
             return "sunset, " + tone + ", " + light + "; " + solar_context
         if now < sr:
-            return "night before sunrise, deep blue pre-dawn atmosphere; " + solar_context
+            return "night before sunrise, deep blue pre-dawn atmosphere; " + solar_context + "; " + lunar_context
         if now > ss:
             if (now - ss).total_seconds() <= 90 * 60:
-                return "evening twilight fading into night; " + solar_context
-            return "night, subtle moonlit atmosphere; " + solar_context
+                return "evening twilight fading into night; " + solar_context + "; " + lunar_context
+            return "night; " + solar_context + "; " + lunar_context
 
     h = now.hour
     if 5 <= h < 8:
@@ -287,8 +340,8 @@ def time_description(now, daily, weather=None):
     elif 20 <= h < 22:
         period = "twilight"
     else:
-        return "night, subtle moonlit atmosphere"
-    return period + ", " + light
+        return "night; " + lunar_context
+    return period + ", " + light + "; " + lunar_context
 
 
 def _number(data, key):
