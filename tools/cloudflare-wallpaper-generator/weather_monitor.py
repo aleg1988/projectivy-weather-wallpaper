@@ -253,7 +253,7 @@ def main():
 
     print("Significant change:", reason)
     last_generated = state.get("last_generated")
-    if last_generated is not None:
+    if last_generated is not None and not location_changed:
         elapsed = datetime.now(timezone.utc).timestamp() - float(last_generated)
         if elapsed < COOLDOWN_SECONDS:
             remaining = int(COOLDOWN_SECONDS - elapsed)
