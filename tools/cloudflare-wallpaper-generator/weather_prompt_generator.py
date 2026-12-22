@@ -570,6 +570,8 @@ def main():
     group.add_argument("--city", help="City name, resolved through Open-Meteo geocoding")
     group.add_argument("--lat", type=float, help="Latitude; requires --lon")
     parser.add_argument("--lon", type=float, help="Longitude")
+    parser.add_argument("--place", default="custom coordinates",
+                        help="Display name for custom coordinates")
     parser.add_argument("--timezone", default="auto", help="IANA timezone or auto")
     parser.add_argument("--env", default="/etc/cloudflare-ai.env")
     parser.add_argument(
@@ -589,7 +591,7 @@ def main():
         lat, lon, timezone, place = geocode(args.city)
     else:
         lat, lon, timezone, place = (
-            args.lat, args.lon, args.timezone, "custom coordinates"
+            args.lat, args.lon, args.timezone, args.place
         )
 
     now, weather, daily, timezone, forecast_time = fetch_weather(
