@@ -19,6 +19,7 @@ import weather_prompt_generator as gen
 CITY = "Kharkiv"
 STATE = Path.home() / "weather_monitor_state.json"
 GENERATOR = Path(__file__).with_name("weather_prompt_generator.py")
+WALLPAPERS = Path.home() / "weather-wallpapers"
 COOLDOWN_SECONDS = 60 * 60
 
 
@@ -104,6 +105,25 @@ def save_state(state):
         raise
 
 
+def publish_latest():
+    images = [
+        path for path in WALLPAPERS.glob("weather-*.jpg")
+        if path.is_file() and path.name != "latest.jpg"
+    ]
+    if not images:
+        raise RuntimeError("No generated wallpaper found to publish.")
+    newest = max(images, key=lambda path: path.stat().st_mtime)
+    latest = WALLPAPERS / "latest.jpg"
+    temporary = WALLPAPERS / ".latest.jpg.tmp"
+    try:
+        temporary.unlink(missing_ok=True)
+        temporary.symlink_to(newest.name)
+        os.replace(temporary, latest)
+    finally:
+        temporary.unlink(missing_ok=True)
+    print("Published latest wallpaper:", newest.name)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Monitor Kharkiv weather and generate only after significant changes."
@@ -164,6 +184,7 @@ def main():
     if result.returncode != 0:
         raise SystemExit(result.returncode)
 
+    publish_latest()
     state["baseline"] = current
     state["last_generated"] = datetime.now(timezone.utc).timestamp()
     save_state(state)
