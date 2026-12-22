@@ -267,24 +267,28 @@ object SceneBackgrounds {
 
     private fun cloudy(canvas: Canvas, w: Float, h: Float, code: Int, rng: Random) {
         val overcast = code == 3 || code == 45 || code == 48
-        if (overcast) {
-            sky(
-                canvas, w, h,
-                Color.parseColor("#39424F"),
-                Color.parseColor("#5C6875"),
-                Color.parseColor("#8C99A5")
-            )
+        if (code == 3) {
+            detailedOvercast(canvas, w, h, rng)
         } else {
-            sky(
-                canvas, w, h,
-                Color.parseColor("#2E6E9E"),
-                Color.parseColor("#6FA6C9"),
-                Color.parseColor("#A8C4D4")
-            )
-            glow(canvas, w * 0.80f, h * 0.24f, w * 0.24f, Color.argb(110, 255, 246, 215))
-        }
+            if (overcast) {
+                sky(
+                    canvas, w, h,
+                    Color.parseColor("#39424F"),
+                    Color.parseColor("#5C6875"),
+                    Color.parseColor("#8C99A5")
+                )
+            } else {
+                sky(
+                    canvas, w, h,
+                    Color.parseColor("#2E6E9E"),
+                    Color.parseColor("#6FA6C9"),
+                    Color.parseColor("#A8C4D4")
+                )
+                glow(canvas, w * 0.80f, h * 0.24f, w * 0.24f, Color.argb(110, 255, 246, 215))
+            }
 
-        cloudBank(canvas, w, h, Color.argb(if (overcast) 105 else 130, 255, 255, 255), rng, layers = 4)
+            cloudBank(canvas, w, h, Color.argb(if (overcast) 105 else 130, 255, 255, 255), rng, layers = 4)
+        }
 
         if (code == 45 || code == 48) {
             // Fog: soft horizontal bands rather than discrete clouds.
@@ -299,6 +303,133 @@ object SceneBackgrounds {
                 )
                 canvas.drawRect(0f, y, w, y + h * 0.07f, band)
             }
+        }
+    }
+
+    /**
+     * Static, illustrated overcast sky. The cloud forms are closed Bézier
+     * silhouettes with layered fills, ink-like contour lines and fine texture.
+     * No frame-based movement or per-refresh random composition.
+     */
+    private fun detailedOvercast(canvas: Canvas, w: Float, h: Float, rng: Random) {
+        sky(
+            canvas, w, h,
+            Color.parseColor("#26394B"),
+            Color.parseColor("#536B7D"),
+            Color.parseColor("#8297A4"),
+            Color.parseColor("#A5B2B8")
+        )
+
+        // Diffused daylight behind the cloud shelf.
+        glow(canvas, w * 0.76f, h * 0.30f, w * 0.48f, Color.argb(105, 226, 231, 222))
+        glow(canvas, w * 0.76f, h * 0.30f, w * 0.22f, Color.argb(55, 244, 239, 218))
+
+        // Distant, flattened cloud strata establish depth.
+        drawCloudMass(canvas, w, h, -0.10f, 0.20f, 0.82f, 0.48f,
+            intArrayOf(Color.rgb(112, 133, 145), Color.rgb(83, 105, 120), Color.rgb(65, 83, 99)), rng, 1)
+        drawCloudMass(canvas, w, h, 0.42f, 0.14f, 0.78f, 0.55f,
+            intArrayOf(Color.rgb(137, 153, 159), Color.rgb(94, 116, 130), Color.rgb(67, 87, 103)), rng, 2)
+
+        // Main overcast ceiling: broad overlapping masses, not circles or puffs.
+        drawCloudMass(canvas, w, h, -0.16f, 0.31f, 0.91f, 0.69f,
+            intArrayOf(Color.rgb(183, 193, 194), Color.rgb(116, 137, 149), Color.rgb(66, 85, 102)), rng, 3)
+        drawCloudMass(canvas, w, h, 0.39f, 0.27f, 0.82f, 0.74f,
+            intArrayOf(Color.rgb(198, 204, 198), Color.rgb(132, 150, 155), Color.rgb(73, 91, 105)), rng, 4)
+
+        // Low, dark cloud shelf adds a strong foreground layer.
+        drawCloudMass(canvas, w, h, -0.08f, 0.51f, 1.18f, 0.72f,
+            intArrayOf(Color.rgb(105, 124, 137), Color.rgb(70, 89, 105), Color.rgb(43, 59, 76)), rng, 5)
+
+        // Fine, broken light contours and small atmospheric streaks.
+        val detail = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeWidth = (h * 0.0018f).coerceAtLeast(1.2f)
+        }
+        repeat(34) { i ->
+            val x = w * (0.025f + rng.nextFloat() * 0.95f)
+            val y = h * (0.35f + rng.nextFloat() * 0.39f)
+            val length = w * (0.012f + rng.nextFloat() * 0.035f)
+            detail.color = Color.argb(18 + rng.nextInt(25), 224, 231, 230)
+            val stroke = Path().apply {
+                moveTo(x, y)
+                cubicTo(x + length * 0.25f, y - h * 0.008f,
+                    x + length * 0.65f, y - h * 0.006f, x + length, y - h * 0.015f)
+            }
+            canvas.drawPath(stroke, detail)
+        }
+    }
+
+    /** Draws a stylized, irregular cloud silhouette in normalized coordinates. */
+    private fun drawCloudMass(
+        canvas: Canvas, w: Float, h: Float,
+        ox: Float, oy: Float, sx: Float, sy: Float,
+        colors: IntArray, rng: Random, seed: Int
+    ) {
+        fun px(x: Float) = w * (ox + x * sx)
+        fun py(y: Float, shift: Float = 0f) = h * (oy + y * sy + shift)
+
+        val silhouette = Path().apply {
+            moveTo(px(0.00f), py(0.78f))
+            cubicTo(px(0.035f), py(0.66f), px(0.09f), py(0.61f), px(0.16f), py(0.64f))
+            cubicTo(px(0.17f), py(0.43f), px(0.25f), py(0.31f), px(0.34f), py(0.43f))
+            cubicTo(px(0.39f), py(0.16f), px(0.53f), py(0.11f), px(0.62f), py(0.35f))
+            cubicTo(px(0.70f), py(0.20f), px(0.83f), py(0.27f), px(0.84f), py(0.51f))
+            cubicTo(px(0.94f), py(0.47f), px(1.00f), py(0.57f), px(1.00f), py(0.70f))
+            lineTo(px(1.00f), py(1.00f))
+            lineTo(px(0.00f), py(1.00f))
+            close()
+        }
+
+        // Slightly displaced shadow gives the cloud mass a layered cut-paper depth.
+        val shadow = Path(silhouette).apply { offset(0f, h * 0.012f) }
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(75, 25, 39, 54)
+        }
+        canvas.drawPath(shadow, shadowPaint)
+
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, py(0.12f), 0f, py(1.00f),
+                colors, floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawPath(silhouette, fill)
+
+        // A fine upper rim separates overlapping cloud layers.
+        val rim = Path().apply {
+            moveTo(px(0.04f), py(0.73f))
+            cubicTo(px(0.10f), py(0.59f), px(0.13f), py(0.58f), px(0.18f), py(0.62f))
+            cubicTo(px(0.19f), py(0.41f), px(0.27f), py(0.32f), px(0.34f), py(0.44f))
+            cubicTo(px(0.40f), py(0.17f), px(0.54f), py(0.13f), px(0.62f), py(0.36f))
+            cubicTo(px(0.71f), py(0.22f), px(0.82f), py(0.30f), px(0.84f), py(0.52f))
+            cubicTo(px(0.92f), py(0.49f), px(0.97f), py(0.56f), px(0.99f), py(0.67f))
+        }
+        val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = (h * 0.0025f).coerceAtLeast(1.5f)
+            color = Color.argb(42 + seed * 2, 235, 239, 232)
+        }
+        canvas.drawPath(rim, rimPaint)
+
+        // Broken internal contour bands suggest folds and volume without realism.
+        val contour = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeWidth = (h * 0.0017f).coerceAtLeast(1f)
+            color = Color.argb(30, 31, 48, 65)
+        }
+        for (i in 0 until 5) {
+            val start = 0.12f + i * 0.15f
+            val y = 0.69f + (i % 2) * 0.075f
+            val line = Path().apply {
+                moveTo(px(start), py(y))
+                cubicTo(px(start + 0.10f), py(y - 0.045f),
+                    px(start + 0.18f), py(y + 0.018f), px((start + 0.28f).coerceAtMost(0.98f)), py(y - 0.012f))
+            }
+            canvas.drawPath(line, contour)
         }
     }
 
