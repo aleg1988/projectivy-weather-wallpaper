@@ -1,0 +1,8 @@
+[Unit]
+Description=Weather monitor for Projectivy wallpaper
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu
+ExecStart=/usr/bin/python3 /home/ubuntu/weather_monitor.py
