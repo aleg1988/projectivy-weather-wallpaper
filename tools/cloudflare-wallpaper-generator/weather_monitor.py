@@ -192,6 +192,11 @@ def main():
         action="store_true",
         help="Check conditions and show the decision without saving state or generating.",
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Generate and publish a new wallpaper regardless of weather changes or cooldown.",
+    )
     args = parser.parse_args()
 
     lat, lon, tz_name, place = load_location()
@@ -247,13 +252,16 @@ def main():
     else:
         reason = None
 
+    if args.force:
+        reason = "forced wallpaper refresh"
+
     if not reason:
         print("No significant weather or day-period change. No image generated.")
         return
 
     print("Significant change:", reason)
     last_generated = state.get("last_generated")
-    if last_generated is not None and not location_changed:
+    if last_generated is not None and not location_changed and not args.force:
         elapsed = datetime.now(timezone.utc).timestamp() - float(last_generated)
         if elapsed < COOLDOWN_SECONDS:
             remaining = int(COOLDOWN_SECONDS - elapsed)
