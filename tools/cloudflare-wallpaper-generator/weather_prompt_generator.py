@@ -212,10 +212,9 @@ def time_description(now, daily, weather=None):
         if now < sr:
             return "night before sunrise, deep blue pre-dawn atmosphere"
         if now > ss:
-            return (
-                "evening twilight moving into night"
-                if now.hour < 23 else "night, subtle moonlit atmosphere"
-            )
+            if (now - ss).total_seconds() <= 90 * 60:
+                return "evening twilight fading into night"
+            return "night, subtle moonlit atmosphere"
 
     h = now.hour
     if 5 <= h < 8:
