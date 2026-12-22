@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Generate a new Projectivy wallpaper only after a significant weather change.
+
+Place this file beside weather_prompt_generator.py. The first normal run only
+creates a baseline; it never generates an image.
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+import weather_prompt_generator as gen
+
+CITY = "Kharkiv"
+STATE = Path.home() / "weather_monitor_state.json"
+GENERATOR = Path(__file__).with_name("weather_prompt_generator.py")
+COOLDOWN_SECONDS = 60 * 60
+
+
+def weather_category(code):
+    code = int(code or 0)
+    if code in (0, 1):
+        return "clear"
+    if code in (2, 3):
+        return "cloudy"
+    if code in (45, 48):
+        return "fog"
+    if code in (51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82):
+        return "rain"
+    if code in (71, 73, 75, 77, 85, 86):
+        return "snow"
+    if code in (95, 96, 99):
+        return "storm"
+    return "other-" + str(code)
+
+
+def make_snapshot(weather):
+    code = int(weather.get("weather_code") or 0)
+    rain = max(
+        float(weather.get("rain") or 0),
+        float(weather.get("showers") or 0),
+        float(weather.get("precipitation") or 0),
+    )
+    snow = float(weather.get("snowfall") or 0)
+    if snow >= 0.1 or code in (71, 73, 75, 77, 85, 86):
+        precipitation = "snow"
+    elif rain >= 0.1 or code in (51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82):
+        precipitation = "rain"
+    elif code in (95, 96, 99):
+        precipitation = "storm"
+    else:
+        precipitation = "none"
+
+    return {
+        "category": weather_category(code),
+        "precipitation": precipitation,
+        "cloud": weather.get("cloud_cover"),
+        "temperature": weather.get("temperature_2m"),
+        "wind": weather.get("wind_speed_10m"),
+        "gusts": weather.get("wind_gusts_10m"),
+    }
+
+
+def significant_change(old, new):
+    if old["category"] != new["category"]:
+        return "weather type changed"
+    if old["precipitation"] != new["precipitation"]:
+        return "precipitation changed"
+
+    checks = (
+        ("cloud", 25, "cloud cover changed by at least 25 percentage points"),
+        ("temperature", 4, "temperature changed by at least 4 C"),
+        ("wind", 15, "wind speed changed by at least 15 km/h"),
+        ("gusts", 20, "wind gusts changed by at least 20 km/h"),
+    )
+    for key, threshold, reason in checks:
+        before, after = old.get(key), new.get(key)
+        if before is not None and after is not None:
+            if abs(float(after) - float(before)) >= threshold:
+                return reason
+    return None
+
+
+def save_state(state):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(
+        prefix=STATE.name + ".", suffix=".tmp", dir=str(STATE.parent)
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(state, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+        os.replace(temp_name, STATE)
+    except Exception:
+        try:
+            os.unlink(temp_name)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Monitor Kharkiv weather and generate only after significant changes."
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Check conditions and show the decision without saving state or generating.",
+    )
+    args = parser.parse_args()
+
+    lat, lon, tz_name, place = gen.geocode(CITY)
+    now, weather, daily, tz_name, forecast_time = gen.fetch_weather(
+        lat, lon, tz_name
+    )
+    current = make_snapshot(weather)
+
+    print("Location:", place)
+    print("Local time:", now.isoformat())
+    print("Forecast hour:", forecast_time)
+    print("Weather:", gen.describe_weather(now, weather))
+    print("Snapshot:", json.dumps(current, ensure_ascii=False))
+
+    state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
+    baseline = state.get("baseline")
+
+    if not baseline:
+        print("No baseline exists. The first normal run will save it without generating.")
+        if not args.dry_run:
+            save_state({"baseline": current, "last_generated": None})
+            print("Baseline saved. No image generated.")
+        return
+
+    reason = significant_change(baseline, current)
+    if not reason:
+        print("No significant change. No image generated.")
+        return
+
+    print("Significant change:", reason)
+    last_generated = state.get("last_generated")
+    if last_generated is not None:
+        elapsed = datetime.now(timezone.utc).timestamp() - float(last_generated)
+        if elapsed < COOLDOWN_SECONDS:
+            remaining = int(COOLDOWN_SECONDS - elapsed)
+            print("Cooldown active; pending change retained. Seconds remaining:", remaining)
+            return
+
+    if args.dry_run:
+        print("Dry run: generation would start, but no image was generated.")
+        return
+
+    print("Starting wallpaper generator...")
+    result = subprocess.run(
+        [sys.executable, str(GENERATOR), "--city", CITY],
+        cwd=str(Path.home()),
+        check=False,
+    )
+    if result.returncode != 0:
+        raise SystemExit(result.returncode)
+
+    state["baseline"] = current
+    state["last_generated"] = datetime.now(timezone.utc).timestamp()
+    save_state(state)
+    print("Generation succeeded. Weather baseline updated.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as exc:
+        print("ERROR:", exc, file=sys.stderr)
+        sys.exit(1)
