@@ -34,6 +34,9 @@ val pinnedStorePassword: String? = System.getenv("ANDROID_KEYSTORE_PASSWORD")
 val pinnedAlias: String? = System.getenv("ANDROID_KEY_ALIAS")
 val pinnedAliasPassword: String? = System.getenv("ANDROID_KEY_PASSWORD")
 val hasPinnedKey = !pinnedStorePath.isNullOrBlank() && file(pinnedStorePath).exists()
+val locationSyncToken = providers.gradleProperty("locationSyncToken")
+    .orElse(providers.environmentVariable("LOCATION_SYNC_TOKEN"))
+    .getOrElse("")
 
 android {
     namespace = libs.versions.appId.get()
@@ -50,6 +53,7 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = libs.versions.versionCode.get().toInt()
         versionName = libs.versions.versionName.get()
+        buildConfigField("String", "LOCATION_SYNC_TOKEN", "\"$locationSyncToken\"")
     }
 
     buildFeatures {
