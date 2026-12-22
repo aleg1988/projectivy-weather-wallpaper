@@ -234,6 +234,21 @@ def time_description(now, daily, weather=None):
     if sunrise and sunset:
         sr = datetime.fromisoformat(sunrise).replace(tzinfo=now.tzinfo)
         ss = datetime.fromisoformat(sunset).replace(tzinfo=now.tzinfo)
+        daylight_seconds = daily.get("daylight_duration")
+        if daylight_seconds is not None:
+            daylight_minutes = int(float(daylight_seconds) // 60)
+            daylight_hours, daylight_remainder = divmod(daylight_minutes, 60)
+            solar_context = (
+                f"seasonally accurate local daylight: sunrise at {sr:%H:%M}, "
+                f"sunset at {ss:%H:%M}, total daylight {daylight_hours} hours "
+                f"{daylight_remainder} minutes; daylight duration changes "
+                "naturally through the year"
+            )
+        else:
+            solar_context = (
+                f"follow the actual local sunrise at {sr:%H:%M} and "
+                f"sunset at {ss:%H:%M}, not fixed clock-hour lighting"
+            )
         if abs((now - sr).total_seconds()) <= 45 * 60:
             tone = (
                 "muted cool grey-blue dawn glow" if cloud is not None and cloud > 85
@@ -241,7 +256,7 @@ def time_description(now, daily, weather=None):
                 if cloud is not None and cloud > 50
                 else "soft dawn colors along the horizon"
             )
-            return "sunrise, " + tone + ", " + light
+            return "sunrise, " + tone + ", " + light + "; " + solar_context
         if abs((now - ss).total_seconds()) <= 45 * 60:
             tone = (
                 "muted cool grey-blue twilight, no vivid orange or red horizon"
@@ -250,13 +265,13 @@ def time_description(now, daily, weather=None):
                 if cloud is not None and cloud > 50
                 else "soft warm sunset colors along the horizon"
             )
-            return "sunset, " + tone + ", " + light
+            return "sunset, " + tone + ", " + light + "; " + solar_context
         if now < sr:
-            return "night before sunrise, deep blue pre-dawn atmosphere"
+            return "night before sunrise, deep blue pre-dawn atmosphere; " + solar_context
         if now > ss:
             if (now - ss).total_seconds() <= 90 * 60:
-                return "evening twilight fading into night"
-            return "night, subtle moonlit atmosphere"
+                return "evening twilight fading into night; " + solar_context
+            return "night, subtle moonlit atmosphere; " + solar_context
 
     h = now.hour
     if 5 <= h < 8:
