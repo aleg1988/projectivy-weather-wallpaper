@@ -92,6 +92,7 @@ class SettingsFragment : GuidedStepSupportFragment() {
         private const val SUB_PACK = 104L
         private const val SUB_SATELLITE = 105L
         private const val SUB_WIND = 106L
+        private const val SUB_VPS = 107L
         private const val SUB_LBL_OFF = 110L
         private const val SUB_LBL_FEW = 111L
         private const val SUB_LBL_BAL = 112L
@@ -520,7 +521,8 @@ class SettingsFragment : GuidedStepSupportFragment() {
                         subAction(SUB_RADAR, R.string.background_radar),
                         subAction(SUB_PACK, R.string.background_pack),
                         subAction(SUB_SATELLITE, R.string.background_satellite),
-                        subAction(SUB_WIND, R.string.background_wind)
+                        subAction(SUB_WIND, R.string.background_wind),
+                        subAction(SUB_VPS, R.string.background_vps)
                     )
                 )
                 .build()
@@ -1040,6 +1042,7 @@ class SettingsFragment : GuidedStepSupportFragment() {
             SUB_PACK -> Backgrounds.SOURCE_PACK
             SUB_SATELLITE -> Backgrounds.SOURCE_SATELLITE
             SUB_WIND -> Backgrounds.SOURCE_WIND
+            SUB_VPS -> Backgrounds.SOURCE_VPS
             else -> Backgrounds.SOURCE_SCENE
         }
         PreferencesManager.backgroundSource = source
@@ -1748,6 +1751,7 @@ class SettingsFragment : GuidedStepSupportFragment() {
             Backgrounds.SOURCE_PACK -> R.string.background_pack
             Backgrounds.SOURCE_SATELLITE -> R.string.background_satellite
             Backgrounds.SOURCE_WIND -> R.string.background_wind
+            Backgrounds.SOURCE_VPS -> R.string.background_vps
             else -> R.string.background_scene
         }
     )
