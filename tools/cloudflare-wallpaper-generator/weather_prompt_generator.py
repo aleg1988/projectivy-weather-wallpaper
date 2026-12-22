@@ -189,6 +189,16 @@ def fetch_weather(lat, lon, timezone):
     freezing_hours_7d = sum(
         1 for value in temps if value is not None and float(value) <= -3.0
     )
+    max_freezing_streak_7d = 0
+    current_freezing_streak = 0
+    for value in temps:
+        if value is not None and float(value) <= -3.0:
+            current_freezing_streak += 1
+            max_freezing_streak_7d = max(
+                max_freezing_streak_7d, current_freezing_streak
+            )
+        else:
+            current_freezing_streak = 0
     consecutive_freezing_hours = 0
     for value in reversed(temps):
         if value is None or float(value) > -3.0:
@@ -200,6 +210,7 @@ def fetch_weather(lat, lon, timezone):
             break
         consecutive_warm_hours += 1
     hour["freezing_hours_7d"] = freezing_hours_7d
+    hour["max_freezing_streak_7d"] = max_freezing_streak_7d
     hour["consecutive_freezing_hours"] = consecutive_freezing_hours
     hour["consecutive_warm_hours"] = consecutive_warm_hours
     return now, hour, daily, data.get("timezone", tz_name), times[idx]
@@ -477,7 +488,7 @@ def make_prompt(now, weather, daily, scene):
             "do not invent a snowy landscape. "
         )
         freezing_streak = int(weather.get("consecutive_freezing_hours", 0) or 0)
-        freezing_week = int(weather.get("freezing_hours_7d", 0) or 0)
+        freezing_week = int(weather.get("max_freezing_streak_7d", 0) or 0)
         warm_streak = int(weather.get("consecutive_warm_hours", 0) or 0)
         if temp is not None and temp <= -3 and freezing_streak >= 120:
             rules += (
