@@ -104,57 +104,6 @@ LANDSCAPES = {
 }
 
 
-WEATHER_SCENES = {
-    "fog": [
-        "a layered lowland valley with a winding river disappearing into soft banks of fog",
-        "a quiet forest lake with distant shorelines and tree-covered hills fading into mist",
-        "a deep woodland ravine with a stream, atmospheric fog between tree trunks and softened distant layers",
-        "a broad mountain basin where overlapping ridges gradually disappear into dense atmospheric haze"
-    ],
-    "rain": [
-        "a forest river valley with rain-darkened rocks, reflective water and a distant curtain of showers",
-        "a rugged coastal inlet beneath layered rain clouds, with wet cliffs and textured water",
-        "a lush woodland stream winding through rain-soaked foliage and glistening stones",
-        "a broad valley with a winding river, reflective paths and distant hills softened by rainfall"
-    ],
-    "snow": [
-        "a broad mountain valley with visible falling snow; ground cover only where measured snow depth supports it",
-        "a quiet forest lake beneath delicate falling flakes, with vegetation remaining consistent with the season",
-        "a winding river through a seasonal woodland valley beneath falling snow, without invented snow accumulation",
-        "a rocky mountain pass with drifting snowfall, seasonal vegetation and snow accumulation limited to measured conditions"
-    ],
-    "thunderstorm": [
-        "a vast valley beneath towering layered storm clouds, with distant lightning illuminating the far horizon",
-        "a rugged mountain basin under dramatic cumulonimbus clouds and distant, restrained lightning",
-        "a broad river landscape beneath a deep storm front, with wind-shaped water and dramatic cloud structure",
-        "a forested ridge and open valley under immense storm clouds, with lightning confined to the distant sky"
-    ],
-    "wind": [
-        "an exposed mountain ridge overlooking a wide valley, with tree crowns and grasses visibly swept by the wind",
-        "a rugged coastline with wind-roughened water, bending vegetation and fast-moving cloud layers",
-        "an open highland valley with wind-shaped trees, rippling water and sweeping atmospheric movement",
-        "a broad river bend beneath moving cloud bands, with foliage and grasses visibly leaning in the wind"
-    ],
-    "clear": [
-        "an expansive landscape beneath a clear open sky, with crisp distant visibility and strong natural depth",
-        "a quiet lake and layered hills beneath a luminous clear sky, with clean reflections and precise natural detail",
-        "a broad valley with sunlit terrain, distinct foreground textures and distant mountain layers",
-        "a forested river landscape with clear atmospheric distance and naturally defined sunlight"
-    ],
-    "overcast": [
-        "a broad quiet valley beneath a continuous textured cloud ceiling and softly illuminated distant hills",
-        "a forest lake under layered grey clouds, with subdued reflections and rich detail in the landscape",
-        "a river gorge beneath an expansive overcast sky, with even diffused light revealing rocks and foliage",
-        "rolling wooded hills beneath dense layered cloud cover, with subtle tonal depth and no direct sunbeams"
-    ],
-    "partly_cloudy": [
-        "a wide landscape beneath expressive broken cloud layers, with soft shifting light across the terrain",
-        "a forested valley with sculptural clouds, alternating sunlit and shaded areas and strong atmospheric depth",
-        "a quiet lake beneath large layered clouds, with restrained patches of sunlight on distant slopes",
-        "a broad river landscape beneath a varied sky of cloud banks and open blue intervals"
-    ]
-}
-
 STYLE = (
     "Create a breathtaking, immersive, full-screen environmental landscape illustration "
     "for a large television. Premium hand-painted 2D Japanese animated feature-film "
@@ -520,8 +469,12 @@ def make_prompt(now, weather, daily, scene):
 
     rules += (
         " Match the measured weather: " + weather_text
-        + ". Do not add unforecast precipitation, snow, lightning or extreme wind. "
-        "Keep all atmospheric effects physically plausible."
+        + ". Let weather change only the sky, cloud structure, visibility, "
+        "lighting, surface reflections and the movement or wetness of existing "
+        "natural elements. Preserve the selected landscape's single location, "
+        "terrain and composition; do not introduce a second setting or unrelated "
+        "landscape features. Do not add unforecast precipitation, snow, lightning "
+        "or extreme wind. Keep all atmospheric effects physically plausible."
     )
     return (
         STYLE + "\n\nLANDSCAPE: " + scene + ".\n"
@@ -590,45 +543,7 @@ def season_name(month):
     return "autumn"
 
 
-def weather_scene_type(weather):
-    code = int(weather.get("weather_code") or 0)
-    snow = _number(weather, "snowfall") or 0
-    snow_depth = _number(weather, "snow_depth") or 0
-    rain = max(
-        _number(weather, "rain") or 0,
-        _number(weather, "showers") or 0,
-        _number(weather, "precipitation") or 0
-    )
-    visibility = _number(weather, "visibility")
-    wind = _number(weather, "wind_speed_10m") or 0
-    gust = _number(weather, "wind_gusts_10m") or 0
-    cloud = _number(weather, "cloud_cover")
-    cape = _number(weather, "cape") or 0
-    lightning = _number(weather, "lightning_potential") or 0
-
-    if code >= 95 or (cape >= 500 and lightning >= 30):
-        return "thunderstorm"
-    if snow > 0 or snow_depth >= 1 or code in (71, 73, 75, 77, 85, 86):
-        return "snow"
-    if code in (56, 57, 66, 67):
-        return "rain"
-    if rain > 0 or code in (51, 53, 55, 61, 63, 65, 80, 81, 82):
-        return "rain"
-    if code in (45, 48) or (
-        visibility is not None and visibility < 1500
-        and (_number(weather, "relative_humidity_2m") or 0) >= 90
-    ):
-        return "fog"
-    if wind >= 30 or gust >= 45:
-        return "wind"
-    if cloud is not None and cloud <= 25 and code in (0, 1, 2):
-        return "clear"
-    if code == 3 or (cloud is not None and cloud >= 85):
-        return "overcast"
-    return "partly_cloudy"
-
-
-def choose_scene(history_path, month, weather):
+def choose_scene(history_path, month):
     path = Path(history_path)
     history = []
     try:
@@ -636,14 +551,7 @@ def choose_scene(history_path, month, weather):
     except (OSError, ValueError, TypeError):
         pass
 
-    season_pool = LANDSCAPES[season_name(month)]
-    weather_type = weather_scene_type(weather)
-    weather_pool = WEATHER_SCENES[weather_type]
-    pool = [
-        landscape + "; " + composition
-        for landscape in season_pool
-        for composition in weather_pool
-    ]
+    pool = LANDSCAPES[season_name(month)]
 
     recent = set(history[-6:])
     choices = [scene for scene in pool if scene not in recent] or pool[:]
@@ -688,7 +596,7 @@ def main():
         lat, lon, timezone
     )
     history_path = str(Path(args.output_dir) / "scene_history.json")
-    scene = choose_scene(history_path, now.month, weather)
+    scene = choose_scene(history_path, now.month)
     prompt = make_prompt(now, weather, daily, scene)
 
     print("Location:", place, f"({lat:.4f}, {lon:.4f})")
