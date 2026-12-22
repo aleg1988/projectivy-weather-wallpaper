@@ -11,7 +11,7 @@ import os
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 import weather_prompt_generator as gen
@@ -87,6 +87,33 @@ def significant_change(old, new):
     return None
 
 
+
+def day_period(now, daily):
+    """Return the current visual period using local sunrise and sunset."""
+    sunrise = daily.get("sunrise")
+    sunset = daily.get("sunset")
+
+    if sunrise and sunset:
+        sr = datetime.fromisoformat(sunrise).replace(tzinfo=now.tzinfo)
+        ss = datetime.fromisoformat(sunset).replace(tzinfo=now.tzinfo)
+
+        if now < sr - timedelta(minutes=45):
+            return "night"
+        if now < ss - timedelta(minutes=45):
+            return "morning" if now.hour < 11 else "day"
+        if now <= ss + timedelta(minutes=60):
+            return "evening"
+        return "night"
+
+    # Fallback if sunrise/sunset data is unavailable.
+    if 5 <= now.hour < 11:
+        return "morning"
+    if 11 <= now.hour < 18:
+        return "day"
+    if 18 <= now.hour < 20:
+        return "evening"
+    return "night"
+
 def save_state(state):
     STATE.parent.mkdir(parents=True, exist_ok=True)
     fd, temp_name = tempfile.mkstemp(
@@ -140,12 +167,14 @@ def main():
         lat, lon, tz_name
     )
     current = make_snapshot(weather)
+    period = day_period(now, daily)
 
     print("Location:", place)
     print("Local time:", now.isoformat())
     print("Forecast hour:", forecast_time)
     print("Weather:", gen.describe_weather(now, weather))
     print("Snapshot:", json.dumps(current, ensure_ascii=False))
+    print("Day period:", period)
 
     state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
     baseline = state.get("baseline")
@@ -153,13 +182,36 @@ def main():
     if not baseline:
         print("No baseline exists. The first normal run will save it without generating.")
         if not args.dry_run:
-            save_state({"baseline": current, "last_generated": None})
-            print("Baseline saved. No image generated.")
+            save_state({
+                "baseline": current,
+                "period": period,
+                "last_generated": None
+            })
+            print("Baseline and day period saved. No image generated.")
         return
 
-    reason = significant_change(baseline, current)
+    previous_period = state.get("period")
+    if previous_period is None:
+        print("No saved day period. Initializing without a time-based generation.")
+        previous_period = period
+        if not args.dry_run:
+            state["period"] = period
+            save_state(state)
+
+    weather_reason = significant_change(baseline, current)
+    time_changed = previous_period != period
+
+    if weather_reason and time_changed:
+        reason = weather_reason + " and day period changed"
+    elif weather_reason:
+        reason = weather_reason
+    elif time_changed:
+        reason = "day period changed: " + previous_period + " -> " + period
+    else:
+        reason = None
+
     if not reason:
-        print("No significant change. No image generated.")
+        print("No significant weather or day-period change. No image generated.")
         return
 
     print("Significant change:", reason)
@@ -186,6 +238,7 @@ def main():
 
     publish_latest()
     state["baseline"] = current
+    state["period"] = period
     state["last_generated"] = datetime.now(timezone.utc).timestamp()
     save_state(state)
     print("Generation succeeded. Weather baseline updated.")
