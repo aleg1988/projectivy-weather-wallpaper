@@ -21,6 +21,7 @@ STATE = Path.home() / "weather_monitor_state.json"
 GENERATOR = Path(__file__).with_name("weather_prompt_generator.py")
 WALLPAPERS = Path.home() / "weather-wallpapers"
 COOLDOWN_SECONDS = 60 * 60
+RETAIN_IMAGES = 10
 
 
 def weather_category(code):
@@ -151,6 +152,21 @@ def publish_latest():
     print("Published latest wallpaper:", newest.name)
 
 
+def cleanup_old_images():
+    """Keep only the ten newest generated wallpapers."""
+    images = sorted(
+        (
+            path for path in WALLPAPERS.glob("weather-*.jpg")
+            if path.is_file()
+        ),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+    for old_image in images[RETAIN_IMAGES:]:
+        old_image.unlink()
+        print("Deleted old wallpaper:", old_image.name)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Monitor Kharkiv weather and generate only after significant changes."
@@ -237,6 +253,7 @@ def main():
         raise SystemExit(result.returncode)
 
     publish_latest()
+    cleanup_old_images()
     state["baseline"] = current
     state["period"] = period
     state["last_generated"] = datetime.now(timezone.utc).timestamp()
