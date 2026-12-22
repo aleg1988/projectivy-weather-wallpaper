@@ -347,6 +347,7 @@
     <string name="background_pack">Community wallpaper pack</string>
     <string name="background_satellite">Satellite</string>
     <string name="background_wind">Wind flow map</string>
+    <string name="background_vps">My VPS weather wallpaper (auto-updating)</string>
     <string name="wind_legend_title">Wind speed</string>
     <string name="toast_satellite_unavailable">No satellite coverage here \u2014 falling back to the default background. Coverage is the Americas, Atlantic and Pacific; there\'s a gap through the Middle East, China and Southeast Asia where no free source is available.</string>
 
