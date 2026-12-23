@@ -1,0 +1,11 @@
+[Unit]
+Description=Run weather wallpaper monitor every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Persistent=true
+Unit=weather-monitor.service
+
+[Install]
+WantedBy=timers.target
