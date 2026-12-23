@@ -10,7 +10,7 @@ import random
 import sys
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -216,9 +216,116 @@ def fetch_weather(lat, lon, timezone):
     return now, hour, daily, data.get("timezone", tz_name), times[idx]
 
 
-def moon_description(now, weather=None):
-    # Approximate lunar phase from the synodic month; sufficient for visual lighting.
+def moon_altitude_degrees(now, latitude, longitude):
+    """Approximate topocentric-independent lunar altitude; adequate for horizon visibility."""
     import math
+
+    utc_now = now.astimezone(timezone.utc)
+    j2000 = datetime(2000, 1, 1, 12, 0, tzinfo=timezone.utc)
+    days = (utc_now - j2000).total_seconds() / 86400.0
+    rad = math.radians
+
+    # Low-precision lunar orbital elements (Schlyter), with principal perturbations.
+    node = 125.1228 - 0.0529538083 * days
+    inclination = 5.1454
+    periapsis = 318.0634 + 0.1643573223 * days
+    eccentricity = 0.054900
+    mean_anomaly = 115.3654 + 13.0649929509 * days
+
+    E = mean_anomaly + eccentricity * (180.0 / math.pi) * math.sin(rad(mean_anomaly)) * (
+        1.0 + eccentricity * math.cos(rad(mean_anomaly))
+    )
+    for _ in range(3):
+        E -= (
+            E - eccentricity * (180.0 / math.pi) * math.sin(rad(E)) - mean_anomaly
+        ) / (1.0 - eccentricity * math.cos(rad(E)))
+
+    xv = math.cos(rad(E)) - eccentricity
+    yv = math.sqrt(1.0 - eccentricity * eccentricity) * math.sin(rad(E))
+    true_anomaly = math.degrees(math.atan2(yv, xv))
+    radius = math.sqrt(xv * xv + yv * yv)
+    xh = radius * (
+        math.cos(rad(node)) * math.cos(rad(true_anomaly + periapsis))
+        - math.sin(rad(node)) * math.sin(rad(true_anomaly + periapsis)) * math.cos(rad(inclination))
+    )
+    yh = radius * (
+        math.sin(rad(node)) * math.cos(rad(true_anomaly + periapsis))
+        + math.cos(rad(node)) * math.sin(rad(true_anomaly + periapsis)) * math.cos(rad(inclination))
+    )
+    zh = radius * math.sin(rad(true_anomaly + periapsis)) * math.sin(rad(inclination))
+    ecliptic_lon = math.degrees(math.atan2(yh, xh))
+    ecliptic_lat = math.degrees(math.atan2(zh, math.sqrt(xh * xh + yh * yh)))
+
+    sun_periapsis = 282.9404 + 4.70935e-5 * days
+    sun_anomaly = 356.0470 + 0.9856002585 * days
+    sun_longitude = sun_periapsis + sun_anomaly
+    moon_longitude = node + periapsis + mean_anomaly
+    elongation = moon_longitude - sun_longitude
+    argument_latitude = moon_longitude - node
+
+    ecliptic_lon += (
+        -1.274 * math.sin(rad(mean_anomaly - 2 * elongation))
+        + 0.658 * math.sin(rad(2 * elongation))
+        - 0.186 * math.sin(rad(sun_anomaly))
+        - 0.059 * math.sin(rad(2 * mean_anomaly - 2 * elongation))
+        - 0.057 * math.sin(rad(mean_anomaly - 2 * elongation + sun_anomaly))
+        + 0.053 * math.sin(rad(mean_anomaly + 2 * elongation))
+        + 0.046 * math.sin(rad(2 * elongation - sun_anomaly))
+        + 0.041 * math.sin(rad(mean_anomaly - sun_anomaly))
+        - 0.035 * math.sin(rad(elongation))
+        - 0.031 * math.sin(rad(mean_anomaly + sun_anomaly))
+        - 0.015 * math.sin(rad(2 * argument_latitude - 2 * elongation))
+        + 0.011 * math.sin(rad(mean_anomaly - 4 * elongation))
+    )
+    ecliptic_lat += (
+        -0.173 * math.sin(rad(argument_latitude - 2 * elongation))
+        - 0.055 * math.sin(rad(mean_anomaly - argument_latitude - 2 * elongation))
+        - 0.046 * math.sin(rad(mean_anomaly + argument_latitude - 2 * elongation))
+        + 0.033 * math.sin(rad(argument_latitude + 2 * elongation))
+        + 0.017 * math.sin(rad(2 * mean_anomaly + argument_latitude))
+    )
+
+    obliquity = 23.4393 - 3.563e-7 * days
+    lon = rad(ecliptic_lon)
+    lat = rad(ecliptic_lat)
+    eps = rad(obliquity)
+    xe = math.cos(lon) * math.cos(lat)
+    ye = math.sin(lon) * math.cos(lat) * math.cos(eps) - math.sin(lat) * math.sin(eps)
+    ze = math.sin(lon) * math.cos(lat) * math.sin(eps) + math.sin(lat) * math.cos(eps)
+    right_ascension = math.atan2(ye, xe)
+    declination = math.asin(max(-1.0, min(1.0, ze)))
+
+    julian_date = 2451545.0 + days
+    centuries = (julian_date - 2451545.0) / 36525.0
+    gmst = (
+        280.46061837
+        + 360.98564736629 * (julian_date - 2451545.0)
+        + 0.000387933 * centuries * centuries
+        - centuries * centuries * centuries / 38710000.0
+    ) % 360.0
+    hour_angle = rad((gmst + longitude) % 360.0) - right_ascension
+    observer_lat = rad(latitude)
+    altitude = math.asin(
+        math.sin(observer_lat) * math.sin(declination)
+        + math.cos(observer_lat) * math.cos(declination) * math.cos(hour_angle)
+    )
+    return math.degrees(altitude)
+
+
+def moon_description(now, weather=None, latitude=None, longitude=None, twilight=False):
+    # Approximate lunar phase from the synodic month and calculate its actual local altitude.
+    import math
+
+    if latitude is None or longitude is None:
+        return "lunar position unavailable; do not show a visible moon or moonlight"
+
+    altitude = moon_altitude_degrees(now, latitude, longitude)
+    if altitude <= 1.0:
+        return (
+            f"the moon is below the local horizon (calculated altitude {altitude:.1f} degrees); "
+            "do not show the moon or moonlight"
+        )
+
     epoch = datetime(2000, 1, 6, 18, 14, tzinfo=now.tzinfo)
     synodic_month = 29.530588853
     age = ((now - epoch).total_seconds() / 86400.0) % synodic_month
@@ -238,15 +345,18 @@ def moon_description(now, weather=None):
         phase_name = "waning crescent"
 
     weather = weather or {}
-    cloud = weather.get("cloud_cover")
-    low = weather.get("cloud_cover_low")
-    mid = weather.get("cloud_cover_mid")
-    high = weather.get("cloud_cover_high")
-    cloud_values = [v for v in (cloud, low, mid, high) if v is not None]
+    cloud_values = [
+        value for value in (
+            weather.get("cloud_cover"),
+            weather.get("cloud_cover_low"),
+            weather.get("cloud_cover_mid"),
+            weather.get("cloud_cover_high"),
+        ) if value is not None
+    ]
     cloud_text = (
-        "cloud layers may obscure or diffuse moonlight"
-        if cloud_values and max(float(v) for v in cloud_values) >= 65
-        else "relatively clear sky allows moonlight through"
+        "cloud layers may obscure or diffuse the moon"
+        if cloud_values and max(float(value) for value in cloud_values) >= 65
+        else "relatively clear sky allows the moon to be seen"
     )
 
     if illumination < 0.08:
@@ -258,21 +368,30 @@ def moon_description(now, weather=None):
     else:
         light_text = "even under a bright moon, keep the overall landscape dark; moonlight creates only narrow dim silver-blue highlights, never broad illumination"
 
+    visibility = (
+        f"the moon is genuinely above the local horizon at altitude {altitude:.1f} degrees"
+    )
+    twilight_text = (
+        "during twilight, keep the moon naturally subdued and subordinate to the remaining sky glow; "
+        if twilight else ""
+    )
     return (
-        f"local clock time {now:%H:%M}; lunar phase {phase_name}, "
+        f"local clock time {now:%H:%M}; {visibility}; lunar phase {phase_name}, "
         f"approximately {illumination * 100:.0f}% illuminated; {light_text}; "
-        f"{cloud_text}. Show a visible moon only if it is plausibly above the "
-        "local horizon at this time. Moonlight must affect only surfaces that "
-        "could naturally receive it; never invent a bright moonlit sky during "
-        "a new moon or when dense clouds hide the moon."
+        f"{cloud_text}; {twilight_text}show the moon only if cloud layers do not hide it. "
+        "Moonlight must affect only surfaces that could naturally receive it; "
+        "never invent a bright moonlit sky during a new moon."
     )
 
 
-def time_description(now, daily, weather=None):
+def time_description(now, daily, weather=None, latitude=None, longitude=None):
     sunrise = daily.get("sunrise")
     sunset = daily.get("sunset")
     cloud = (weather or {}).get("cloud_cover")
-    lunar_context = moon_description(now, weather)
+
+    def lunar(twilight=False):
+        return moon_description(now, weather, latitude, longitude, twilight)
+
     if cloud is None:
         light = "natural atmospheric lighting"
     elif cloud <= 20:
@@ -309,7 +428,7 @@ def time_description(now, daily, weather=None):
                 if cloud is not None and cloud > 50
                 else "soft dawn colors along the horizon"
             )
-            return "sunrise, " + tone + ", " + light + "; " + solar_context
+            return "sunrise, " + tone + ", " + light + "; " + solar_context + "; " + lunar(True)
         if abs((now - ss).total_seconds()) <= 45 * 60:
             tone = (
                 "muted cool grey-blue twilight, no vivid orange or red horizon"
@@ -318,30 +437,30 @@ def time_description(now, daily, weather=None):
                 if cloud is not None and cloud > 50
                 else "soft warm sunset colors along the horizon"
             )
-            return "sunset, " + tone + ", " + light + "; " + solar_context
+            return "sunset, " + tone + ", " + light + "; " + solar_context + "; " + lunar(True)
         if now < sr:
-            return "night before sunrise, deep blue pre-dawn atmosphere; " + solar_context + "; " + lunar_context
+            return "night before sunrise, deep blue pre-dawn atmosphere; " + solar_context + "; " + lunar(True)
         if now > ss:
             if (now - ss).total_seconds() <= 90 * 60:
-                return "evening twilight fading into night; " + solar_context + "; " + lunar_context
-            return "night; " + solar_context + "; " + lunar_context
+                return "evening twilight fading into night; " + solar_context + "; " + lunar(True)
+            return "night; " + solar_context + "; " + lunar(False)
 
-    h = now.hour
-    if 5 <= h < 8:
-        period = "dawn and early morning"
-    elif 8 <= h < 11:
-        period = "morning"
-    elif 11 <= h < 15:
-        period = "midday"
-    elif 15 <= h < 18:
-        period = "afternoon"
-    elif 18 <= h < 20:
-        period = "evening"
-    elif 20 <= h < 22:
-        period = "twilight"
-    else:
-        return "night; " + lunar_context
-    return period + ", " + light + "; " + lunar_context
+        # Between sunrise and sunset: do not include lunar instructions at all.
+        return "daylight; " + light + "; " + solar_context
+
+    # Fallback when solar times are unavailable: allow moon instructions only in
+    # plausible dawn/evening twilight or night hours, never during the daytime.
+    hour = now.hour
+    if 5 <= hour < 8:
+        return "dawn and early morning, " + light + "; " + lunar(True)
+    if 8 <= hour < 18:
+        return (
+            ("morning" if hour < 11 else "midday" if hour < 15 else "afternoon")
+            + ", " + light
+        )
+    if 18 <= hour < 22:
+        return "evening twilight; " + light + "; " + lunar(True)
+    return "night; " + lunar(False)
 
 
 def _number(data, key):
@@ -533,10 +652,10 @@ def load_env(path):
     return env
 
 
-def make_prompt(now, weather, daily, scene):
+def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
     season_key = season_name(now.month)
     season = SEASONS[now.month]
-    time_text = time_description(now, daily, weather)
+    time_text = time_description(now, daily, weather, latitude, longitude)
     weather_text = describe_weather(now, weather)
     temp = _number(weather, "temperature_2m")
     snow_depth = _number(weather, "snow_depth") or 0
@@ -762,7 +881,7 @@ def main():
     )
     history_path = str(Path(args.output_dir) / "scene_history.json")
     scene = choose_scene(history_path, now.month)
-    prompt = make_prompt(now, weather, daily, scene)
+    prompt = make_prompt(now, weather, daily, scene, latitude=lat, longitude=lon)
 
     print("Location:", place, f"({lat:.4f}, {lon:.4f})")
     print("Local time:", now.isoformat())
