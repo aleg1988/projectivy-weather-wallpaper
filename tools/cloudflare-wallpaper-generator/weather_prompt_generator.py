@@ -390,7 +390,8 @@ def moon_description(now, weather=None, latitude=None, longitude=None):
             weather.get("cloud_cover_mid"), weather.get("cloud_cover_high")
         ) if value is not None
     ]
-    if cloud_values and max(float(value) for value in cloud_values) >= 65:
+    if (int(weather.get("weather_code") or 0) in (3, 45, 48) or
+            (cloud_values and max(float(value) for value in cloud_values) >= 65)):
         return (
             f"{phase_name}, {illumination * 100:.0f}% illuminated; "
             "the Moon is above the horizon but hidden by dense cloud; "
@@ -839,13 +840,13 @@ def landscape_details(now, w, light, flowing, season):
     elif w.get("prior_rain_mm", 0) >= 0.3 and temp is not None and temp > 0:
         details.append("After rain, show receding puddles, drops on branches and a trickle in a roadside rut.")
     elif thaw:
-        details.append("Small melt channels cross wet gravel. Snow recedes first on exposed banks.")
+        details.append("Small melt channels cross damp roadside soil. Follow the local snow cover on the banks.")
     elif depth >= SNOW_COVER_M:
         details.append("Snow settles on shaded branches and rough verges. A pair of subdued wheel tracks follows the road.")
     elif temp is not None and temp <= 0 and humidity >= 90:
         details.append("Fine frost edges shaded grass and twigs, with a faint sheen on cold road edges.")
     else:
-        details.append("Use irregular gravel shoulders and subtle wear along the asphalt.")
+        details.append("Keep a narrow grass verge and subtle wear along smooth asphalt.")
     if wind is not None and wind >= 15:
         details.append("Grass, flexible branches and exposed water share one wind direction.")
         if wind >= 30 and flowing:
@@ -897,6 +898,8 @@ def waterside_accents(now, w, scene, flowing, season, daylight, dry):
     if (not daylight or temp is None or wind is None or wind >= 20 or code >= 45
             or (w.get("wind_gusts_10m") or 0) >= 35
             or (w.get("visibility") is not None and w["visibility"] < 2000)):
+        return []
+    if "stone bridge" in scene:
         return []
     if any(word in scene for word in ("gorge", "waterfall", "stream", "lively", "pass")):
         return ["a short timber footbridge over the existing channel"] if flowing else []
@@ -960,12 +963,37 @@ def water_description(weather, flowing):
     return state + " On exposed liquid water only: " + texture + " Keep solid ice still."
 
 
-def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
+def scene_layout(scene, flowing, portrait):
+    """Give each frame a single consistent route and an asymmetric viewpoint."""
+    side, far = random.choice((("left", "right"), ("right", "left")))
+    angle = random.choice((
+        "A hillside overlook looking diagonally across overlapping spurs.",
+        "A low roadside view framed by a nearby tree on one edge.",
+        "A side view across a wooded terrace beneath a long sloping ridge.",
+        "A view through an opening in the forest with a steep bluff on one side.",
+    ))
+    if "stone bridge" in scene:
+        route = (f"The asphalt enters at lower {side}, crosses the stream on one continuous stone "
+                 f"bridge deck and visibly rejoins the road on the {far} bank. Show both approaches.")
+    else:
+        route = (f"The asphalt enters at lower {side}, stays on the {side} bank, curves inland "
+                 f"behind trees and continues out of sight. Water lies to the {far}, separated "
+                 "from the pavement by an unbroken strip of grass and raised bank. "
+                 "No road ending in water, ford or unbridged crossing.")
+    water = (f"Show a short narrow reach running obliquely across the {far} middle ground, "
+             "both banks visible, at most one shallow bend. No looping meanders."
+             if flowing else "Show a compact lake with an irregular receding shore, one rocky spur "
+             "and a shallow inlet. The far bank is visible. Avoid a circular or oval outline.")
+    frame = ("Use staggered vertical layers and keep a lateral gap between the road and water."
+             if portrait else "Use the full width for unevenly spaced ridges and a broad wooded slope.")
+    return (f"{angle} {frame} Place the highest peak in the {side} third with unequal slopes. "
+            f"Avoid a centered V-shaped valley. {route} Keep the pavement continuous and clear. "
+            f"All loose stones belong beyond the shoulder. {water}")
+
+
+def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, portrait=False):
     flowing = not any(word in scene.lower() for word in ("lake", "reservoir"))
-    framing = (
-        "Show a short narrow reach with both banks visible and at most one gentle bend. No looping meanders. "
-        if flowing else "Show a compact lake framed by land with a clearly visible opposite shore. "
-    )
+    framing = scene_layout(scene, flowing, portrait)
     season_key = season_name(now.month)
     season = SEASONS[now.month]
     time_text = time_description(now, daily, weather, latitude, longitude)
@@ -975,6 +1003,25 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
     snow_depth = weather.get("landscape_snow_m", weather.get("snow_depth")) or 0
     snowfall = _number(weather, "snowfall") or 0
     snow_confirmed = snow_depth >= SNOW_COVER_M or snowfall >= 0.1
+
+    if snow_depth >= SNOW_COVER_M:
+        ground = f"Local ground snow about {snow_depth * 100:.1f} cm deep, separate from the alpine snowline."
+    elif snow_depth > 0:
+        ground = ("Almost entirely bare valley. A few tiny shaded traces at most. "
+                  "Keep the riverbanks, road and open meadow free of continuous snow.")
+    else:
+        ground = "Snow-free valley floor, roads and banks. Keep any high-altitude snow above the tree line."
+    dark = time_text.startswith("astronomical night;")
+    obscured = (max((weather.get(k) or 0) for k in ("cloud_cover", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high")) >= 65
+                or int(weather.get("weather_code") or 0) in (3, 45, 48))
+    exposure = "Use the same sky illumination across land, snow and water."
+    if dark:
+        exposure = ("Very dark rural night. Summit snow is muted charcoal grey with faint contours. "
+                    "Keep clouds and shaded snow dark, without a bright rim or luminous horizon. ")
+        if obscured:
+            exposure += "Opaque cloud or fog obscures stars and Moon. No sky glow, blue hour or moonlit snow."
+        else:
+            exposure += "Only the specified lunar light may pick out exposed ridges."
 
     if season_key == "winter":
         rules = (
@@ -1101,6 +1148,13 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             selected_accents.append(random.choice(mammal_options))
         else:
             selected_accents.append(random.choice(options))
+    vehicle_rule = "Keep the road free of vehicles."
+    if any("motorcyclist" in a for a in selected_accents):
+        vehicle_rule = "One motorcycle with one rider only. No other traffic."
+    elif any("cyclist" in a for a in selected_accents):
+        vehicle_rule = "One bicycle with its cyclist only. No other traffic."
+    elif "transport" in selected_categories:
+        vehicle_rule = "Exactly one car, shown once, correctly placed on the road or its pull-off."
     print("Scene accents: " + ("; ".join(selected_accents) if selected_accents else "none"))
     if selected_accents:
         rules += (
@@ -1158,8 +1212,11 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
         + "COMPOSITION RULES: Frame the road, wooded land and mountain ridges as the main subjects. "
         "Keep the foreground on land. Show one small, clearly visible water feature off-center in "
         "the middle distance, about 10-15% of the entire image including ice, at most one fifth. "
-        + framing + "Keep surface details "
-        "legible within this small area.\n"
+        + framing + "\n"
+        + "OBJECTS: " + vehicle_rule + " Depict each selected subject or group once, "
+        "respecting its specified count. No cloned figures, duplicate buildings or roadside lamps.\n"
+        + "VALLEY: " + ground + "\n"
+        + "LIGHTING: " + exposure + "\n"
         + "WATER SURFACE: " + water_description(weather, flowing) + "\n"
         + "LANDSCAPE DETAILS: " + landscape_details(now, weather, time_text, flowing, season_key) + "\n"
         + "SEASON: " + season + ".\n"
