@@ -95,6 +95,7 @@ def publish(image_bytes, outdir, timestamp):
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temp_name, target)
+        target.chmod(0o644)
     except Exception:
         try:
             os.unlink(temp_name)
