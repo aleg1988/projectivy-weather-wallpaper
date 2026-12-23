@@ -90,7 +90,7 @@ LANDSCAPES = {
         "a scenic road along a secluded alpine lake, grassy banks and boulders, dark evergreen slopes and rocky mountains",
         "a winding road above a river gorge, detailed rock faces, winter woodland and distant mountain silhouettes",
         "a mountain pass road descending toward a cold lake, layered cliffs, spruce forests and bare deciduous trees",
-        "a quiet road beside a narrow mountain river, frosted grasses, exposed stones, conifers and distant snowy summits"
+        "a quiet road beside a narrow mountain river, dormant grasses, exposed stones, conifers and distant snowy summits"
     ],
     "spring": [
         "a winding road beside a clear mountain lake, budding trees, fresh grass and layered rocky peaks",
@@ -107,7 +107,7 @@ LANDSCAPES = {
         "a scenic asphalt road following a narrow river through a lush mountain valley, detailed banks and forested slopes",
         "a quiet road curving around a lake reflecting mature woodland, rocky cliffs and dramatic distant mountains",
         "a winding road above a clear river gorge, rich summer foliage, textured rock faces and layered peaks",
-        "a road along a secluded mountain reservoir, deep green conifers, sunlit grasses and rugged ridgelines",
+        "a road along a secluded mountain reservoir, deep green conifers, tall grasses and rugged ridgelines",
         "a forest road crossing a stream on a small stone bridge, mossy rocks, dense foliage and distant mountains",
         "a highland road beside a gently bending river, summer meadows, scattered trees and expansive mountain scenery",
         "a high mountain road above a small blue lake framed by cliffs, meadow grasses and distant ridges"
@@ -287,6 +287,14 @@ def fetch_weather(lat, lon, timezone):
         if value is None or float(value) < 1.0:
             break
         consecutive_warm_hours += 1
+    # Use only preceding observations for residual wetness and melt cues.
+    hourly = data["hourly"]
+    prior = [i for i in recent_indices if i < idx]
+    hour["prior_rain_mm"] = sum((hourly[k][i] or 0) for i in prior[-3:] for k in ("rain", "showers"))
+    last_day = prior[-24:]
+    old_depth = max((hourly["snow_depth"][i] or 0 for i in last_day), default=0)
+    hour["snow_depth_loss_24h"] = max(0, old_depth - (hour.get("snow_depth") or 0))
+    hour["recent_melt"] = old_depth > 0 and any((hourly["temperature_2m"][i] or 0) > 0 for i in last_day)
     hour["freezing_hours_7d"] = freezing_hours_7d
     hour["max_freezing_streak_7d"] = max_freezing_streak_7d
     hour["consecutive_freezing_hours"] = consecutive_freezing_hours
@@ -513,9 +521,7 @@ def time_description(now, daily, weather=None, latitude=None, longitude=None):
         context = (solar_context + "; ") if solar_context else ""
         if altitude > 6.0:
             if altitude < 12.0:
-                return "early daylight after sunrise; " + context + light
-            if altitude > 0.0 and altitude < 6.0:
-                return "low-angle daylight near the horizon; " + context + light
+                return "low-angle daylight near sunrise or sunset; " + context + light
             return "daylight; " + context + light
         if altitude > 0.0:
             return "low-angle daylight near sunrise or sunset; " + context + light
@@ -571,8 +577,6 @@ def describe_weather(now, w):
     precip = _number(w, "precipitation") or 0
     probability = _number(w, "precipitation_probability")
     snow_depth = w.get("landscape_snow_m", w.get("snow_depth")) or 0
-    cape = _number(w, "cape")
-    lightning = _number(w, "lightning_potential")
     uv = _number(w, "uv_index")
     is_day = bool(w.get("is_day"))
 
@@ -620,7 +624,7 @@ def describe_weather(now, w):
         if season == "winter":
             wind_phrases = (
                 "cold still air, bare branches and dormant grass nearly motionless",
-                "light winter breeze stirring bare branches and dry dormant grass",
+                "light winter breeze stirring bare branches and dormant grass",
                 "brisk winter wind swaying bare branches and moving dry grass",
                 "strong winter wind bending flexible bare branches and roughening exposed water",
                 "very strong winter wind bending trees and driving loose surface snow only where snow is present"
@@ -703,10 +707,7 @@ def describe_weather(now, w):
         parts.append("freezing precipitation, glaze ice on exposed surfaces")
     if code in (96, 99):
         parts.append("hail in the storm, represented subtly and at realistic scale")
-    if code >= 95 or (
-        cape is not None and cape >= 500
-        and lightning is not None and lightning >= 30
-    ):
+    if code >= 95:
         parts.append(
             "thunderstorm clouds with distant lightning; dramatic but physically "
             "plausible, only when the sky conditions support it"
@@ -811,6 +812,119 @@ def holiday_description(now):
     )
 
 
+def landscape_details(now, w, light, flowing, season):
+    """Select compatible physical cues from local conditions, independent of props."""
+    code = int(w.get("weather_code") or 0)
+    temp = _number(w, "temperature_2m")
+    wind = _number(w, "wind_speed_10m")
+    cloud = _number(w, "cloud_cover")
+    visibility = _number(w, "visibility")
+    humidity = _number(w, "relative_humidity_2m") or 0
+    depth = w.get("landscape_snow_m", w.get("snow_depth")) or 0
+    snowing = bool(w.get("snowfall")) or code in (71, 73, 75, 77, 85, 86)
+    rain = max(w.get(k) or 0 for k in ("rain", "showers", "precipitation"))
+    raining = not snowing and (rain > 0 or 51 <= code <= 67 or code in (80, 81, 82))
+    fog = code in (45, 48) or (visibility is not None and visibility < 1500)
+    night = light.startswith("astronomical night")
+    day = "daylight" in light.split(";")[0] and "twilight" not in light.split(";")[0]
+    calm = wind is not None and wind < 8
+    thaw = temp is not None and temp > 0 and (depth or w.get("snow_depth_loss_24h", 0) >= 0.01)
+    details = []
+    if snowing:
+        details.append("Flakes stand out against dark trees and vanish on open water. Trace the road edges through the snowfall.")
+    elif raining:
+        details.append("Wet asphalt and tree bark darken. Rings overlap on open water, with runoff along the road shoulder.")
+        if rain >= 4 or code in (65, 82):
+            details.append("Dense rain veils the ridges. Fine spray rises over the water.")
+    elif w.get("prior_rain_mm", 0) >= 0.3 and temp is not None and temp > 0:
+        details.append("After rain, show receding puddles, drops on branches and a trickle in a roadside rut.")
+    elif thaw:
+        details.append("Small melt channels cross wet gravel. Snow recedes first on exposed banks.")
+    elif depth >= SNOW_COVER_M:
+        details.append("Snow settles on shaded branches and rough verges. A pair of subdued wheel tracks follows the road.")
+    elif temp is not None and temp <= 0 and humidity >= 90:
+        details.append("Fine frost edges shaded grass and twigs, with a faint sheen on cold road edges.")
+    else:
+        details.append("Use irregular gravel shoulders and subtle wear along the asphalt.")
+    if wind is not None and wind >= 15:
+        details.append("Grass, flexible branches and exposed water share one wind direction.")
+        if wind >= 30 and flowing:
+            details.append("Tiny flecks of foam catch against exposed stones in the current.")
+    if code >= 95:
+        details.append("A distant lightning flash briefly outlines a ridge, with a thin echo on exposed water.")
+    elif fog:
+        details.append("Fog softens the tree line and obscures distant summits. Keep the nearest road edge distinct.")
+    elif not night and (w.get("cloud_cover_low") or 0) >= 75:
+        details.append("Low cloud strands obscure upper slopes. Distant ridges fade into cool diffuse light.")
+    elif day and cloud is not None and cloud <= 50 and code < 45 and not raining and not snowing:
+        if light.startswith("low-angle"):
+            details.append("Low sunlight grazes the ridges and stretches tree shadows across the road. A thin warm reflection follows the sky.")
+        else:
+            details.append("Sunlight filters through branches onto the road, with restrained glints on exposed water.")
+        if temp is not None and temp >= 30 and humidity < 65:
+            details.append("Subtle heat shimmer above distant asphalt softens the foothills.")
+    elif night:
+        if "the Moon is above the local horizon at altitude" in light and "almost no" not in light and cloud is not None and cloud < 65:
+            details.append("A narrow dim silver reflection traces exposed water only where the Moon can reach it.")
+        else:
+            details.append("Water is nearly black, with faint bank silhouettes and no bright reflection.")
+    elif light.startswith("civil twilight") and cloud is not None and cloud < 65:
+        details.append("A muted strip of horizon color reflects on open water below silhouetted trees.")
+    if calm and not fog and not raining and not snowing and not night and code < 45 and (flowing or (w.get("consecutive_freezing_hours") or 0) < 120):
+        if now.hour < 10 and humidity >= 94 and temp is not None and temp < 12:
+            details.append("A thin layer of cool morning mist hugs sheltered water.")
+        elif wind < 5:
+            details.append("Still pools mirror nearby trees and muted mountain shapes.")
+    if season == "spring":
+        if thaw or w.get("prior_rain_mm", 0) >= 3:
+            details.append("Small feeder rivulets darken the banks and the waterline reaches the lower grasses.")
+        elif temp is not None and temp > 7:
+            details.append("Fresh shoots emerge through damp leaf litter at the forest edge.")
+    elif season == "summer" and not flowing and temp is not None and temp >= 15 and not depth and not snowing and (w.get("max_freezing_streak_7d") or 0) < 72:
+        details.append(random.choice(("A few lily pads hug a sheltered inlet.", "Slender reeds fringe a short section of the bank.")))
+    elif season == "autumn" and not depth:
+        details.append("A few amber leaves gather along the road verge and drift in sheltered eddies.")
+    elif season == "winter" and temp is not None and temp < 0 and w.get("recent_melt"):
+        details.append("Small refrozen icicles cling beneath damp, shaded rock ledges.")
+    return " ".join(details)
+
+
+def waterside_accents(now, w, scene, flowing, season, daylight, dry):
+    """One optional bank detail, subject to the same budget as inland accents."""
+    temp = _number(w, "temperature_2m")
+    wind = _number(w, "wind_speed_10m")
+    code = int(w.get("weather_code") or 0)
+    if (not daylight or temp is None or wind is None or wind >= 20 or code >= 45
+            or (w.get("wind_gusts_10m") or 0) >= 35
+            or (w.get("visibility") is not None and w["visibility"] < 2000)):
+        return []
+    if any(word in scene for word in ("gorge", "waterfall", "stream", "lively", "pass")):
+        return ["a short timber footbridge over the existing channel"] if flowing else []
+    if (w.get("max_freezing_streak_7d") or 0) >= 72 or (w.get("consecutive_freezing_hours") or 0) >= 72:
+        if temp <= -3 and (w.get("consecutive_freezing_hours") or 0) >= 120:
+            return ["a bundled winter angler on solid ground beside the icy shore",
+                    "a tiny fishing hut on the bank"]
+        return []
+    if not dry or temp < 5 or season == "winter":
+        return []
+    options = ["a heron standing among the shallows", "two small roe deer drinking at the far bank",
+               "a lone angler on the bank", "a few small birds skimming the water",
+               "a weathered fishing hut set back from the shore"]
+    if flowing:
+        options.append("a short rustic footbridge over the narrow river")
+    else:
+        options.extend(["two distant swans", "a short timber jetty", "a weathered rowboat pulled onto the bank"])
+    if wind < 12 and temp >= 12:
+        options.extend(["faint concentric rings left by a rising fish", "a lone paddler in a small kayak",
+                        "a distant angler in a small rowboat", "one small canoe with a distant paddler"])
+        if now.month in (5, 6, 7):
+            options.append("a duck with a short trail of ducklings")
+        if season == "summer" and temp >= 18:
+            options.extend(["a dragonfly above a reed", "a tiny frog resting on a damp stone"])
+    options.append("two tiny ducks on quiet open water by the far bank, with subtle wakes")
+    return options
+
+
 def water_description(weather, flowing):
     """Describe the single visible water surface without expanding its footprint."""
     temp = _number(weather, "temperature_2m")
@@ -829,8 +943,12 @@ def water_description(weather, flowing):
         state = "Show retreating broken ice at the banks and open meltwater between the fragments."
     else:
         state = "Keep the water liquid, with no established ice."
+    if not flowing and temp is not None and temp <= -3 and freezing >= 120:
+        return state + " Keep the frozen surface still and matte."
     if wind is None:
         texture = "Match the surface texture to local conditions."
+    elif wind < 5 and ((weather.get("precipitation") or 0) > 0 or int(weather.get("weather_code") or 0) >= 51):
+        texture = "Let precipitation interrupt the reflections."
     elif wind < 5:
         texture = "Keep sheltered water calm with soft reflections."
     elif wind < 15:
@@ -912,18 +1030,17 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             "a small group of roe deer among distant amber woodland",
             "a red fox crossing a quiet opening at the forest edge",
             "a brown hare among fallen leaves and dry grasses",
-            "a small flock of seasonal birds near the water"
+            "a small flock of seasonal birds above the trees"
         ]
     }
     shelters = [
         "one modest wooden forest cabin tucked naturally among trees",
-        "one small cottage set back from the shore",
+        "one small cottage among distant trees",
         "one tiny rural roadside café integrated discreetly into the landscape"
     ]
     people = [
         "one lone hiker walking along a suitable trail in the middle distance",
-        "two distant walkers following the road shoulder or a visible footpath",
-        "one angler standing quietly at a safe, accessible part of the shoreline"
+        "two distant walkers following the road shoulder or a visible footpath"
     ]
     transport = [
         "one ordinary car travelling naturally along the road, correctly scaled",
@@ -934,34 +1051,45 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
     rain = _number(weather, "rain") or 0
     showers = _number(weather, "showers") or 0
     wind_speed = _number(weather, "wind_speed_10m") or 0
-    dry_conditions = precipitation < 0.1 and rain < 0.1 and showers < 0.1 and not snow_confirmed
-    if temp is not None and temp >= 8 and dry_conditions and wind_speed <= 25:
+    dry_conditions = (precipitation == rain == showers == snowfall == 0 and not snow_confirmed
+                      and not snow_depth and int(weather.get("weather_code") or 0) < 45)
+    daylight = time_text.startswith(("daylight", "low-angle daylight"))
+    if daylight and temp is not None and temp >= 8 and dry_conditions and wind_speed <= 25:
         transport.append("one cyclist riding naturally along the road, wearing season-appropriate clothing")
-    if temp is not None and temp >= 15 and dry_conditions and wind_speed <= 25:
+    if daylight and temp is not None and temp >= 15 and dry_conditions and wind_speed <= 25:
         transport.append("one distant motorcyclist travelling along the road")
     if temp is not None and temp >= 10 and dry_conditions:
         people.append("one cyclist resting beside the road with a bicycle")
-    low_light = any(
-        marker in time_text.lower()
-        for marker in ("dawn", "sunrise", "sunset", "twilight", "dusk", "night")
-    )
-    if low_light:
+    low_light = not daylight
+    if low_light or wind_speed > 25:
         people = people[:1]
-    if (season_key != "winter" and not low_light and temp is not None and temp >= 5
-            and wind_speed < 20 and weather.get("wind_speed_10m") is not None
-            and dry_conditions and not snowfall and not snow_depth
-            and int(weather.get("max_freezing_streak_7d") or 0) < 72
-            and int(weather.get("weather_code") or 0) < 45
-            and not any(word in scene for word in ("gorge", "waterfall", "stream", "lively", "pass"))):
-        wildlife[season_key].append("two tiny ducks on quiet open water by the far bank, with subtle wakes")
+    shore = waterside_accents(now, weather, scene, flowing, season_key, daylight, dry_conditions)
+    if snow_depth >= SNOW_COVER_M and season_key == "winter" and not snowfall:
+        wildlife["winter"].insert(0, "a faint trail of animal tracks in snow by the bank")
     accent_pools = {
         "wildlife": wildlife[season_key],
         "shelter": shelters,
         "people": people,
         "transport": transport
     }
+    if shore:
+        accent_pools["shore"] = shore
+    if (int(weather.get("weather_code") or 0) in (65, 75, 82, 86, 95, 96, 99) or wind_speed >= 45
+            or precipitation >= 4 or snowfall >= 2):
+        accent_pools = {"shelter": shelters, "transport": transport}
     accent_count = random.choices([0, 1, 2, 3], weights=[15, 35, 40, 10], k=1)[0]
-    selected_categories = random.sample(list(accent_pools), k=accent_count)
+    selected_categories = random.sample(list(accent_pools), k=min(accent_count, len(accent_pools)))
+    # Keep one point of interest at the water's edge. A boat with its
+    # occupant counts as a single vignette, without another person or car.
+    if "shore" in selected_categories:
+        detail = random.choice(shore)
+        accent_pools["shore"] = [detail]
+        conflicts = {"wildlife"}
+        if any(x in detail for x in ("paddler", "angler", "boat", "canoe")):
+            conflicts.update(("people", "transport"))
+        if any(x in detail for x in ("hut", "jetty", "bridge")):
+            conflicts.add("shelter")
+        selected_categories = [key for key in selected_categories if key not in conflicts]
     if "people" in selected_categories and "transport" in selected_categories:
         # Leave bicycles to the transport category when both are selected.
         accent_pools["people"] = [p for p in people if "cyclist" not in p]
@@ -990,11 +1118,10 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             "clutter, traffic, parking lots, crowds, extra roads, fences and signs. "
         )
 
+    else:
+        rules += " Keep the scene uninhabited, without people, animals, vehicles or buildings. "
     rules += (
-        " Match the forecast weather: " + weather_text
-        + ". Let weather change only the sky, cloud structure, visibility, "
-        "lighting, surface reflections and the movement or wetness of existing "
-        "natural elements. Preserve the selected landscape's single location, "
+        " Follow the weather above. Preserve the selected landscape's single location, "
         "terrain and composition; do not introduce a second setting or unrelated "
         "landscape features. Do not add unforecast precipitation, valley snow, lightning "
         "or extreme wind. Keep all atmospheric effects physically plausible."
@@ -1006,6 +1133,9 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             if holiday_text and ("lights" in holiday_text or "lantern" in holiday_text)
             else "No artificial lights. "
         )
+        if "shelter" in selected_categories and "holiday lights" not in artificial_light:
+            artificial_light = ("Only one faint warm window in the selected building. "
+                                "If aligned with open water, allow a tiny broken reflection without ambient glow. ")
         night_rules = (
             "NIGHT EXPOSURE OVERRIDE: This is a genuinely dark rural night, not "
             "blue-hour, not dusk, not twilight and not a bright cinematic night. "
@@ -1031,6 +1161,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
         + framing + "Keep surface details "
         "legible within this small area.\n"
         + "WATER SURFACE: " + water_description(weather, flowing) + "\n"
+        + "LANDSCAPE DETAILS: " + landscape_details(now, weather, time_text, flowing, season_key) + "\n"
         + "SEASON: " + season + ".\n"
         + "HIGH SUMMITS: " + SUMMIT_SNOW[now.month]
         + " Keep this alpine snow separate from the road, forest, banks and valley floor, "
