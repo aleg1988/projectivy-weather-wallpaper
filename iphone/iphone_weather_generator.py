@@ -10,7 +10,7 @@ from pathlib import Path
 import weather_prompt_generator as gen
 
 HOME = Path.home()
-# Separate from the TV's weather_location.json.
+# This file is written by the iPhone GPS shortcut and is separate from TV data.
 LOCATION_FILE = HOME / "iphone_weather_location.json"
 DEFAULT_OUTPUT = Path("/var/www/html/iphone-wallpapers")
 ENV_FILE = Path("/etc/cloudflare-ai.env")
@@ -38,26 +38,31 @@ IPHONE_STYLE = (
 
 
 def load_location():
-    """Read only the iPhone location file; fall back to Kharkiv."""
+    """Read the current iPhone GPS file; never silently substitute another city."""
     try:
         data = json.loads(LOCATION_FILE.read_text(encoding="utf-8"))
-        label = str(data["label"]).strip()[:100]
-        lat, lon = float(data["latitude"]), float(data["longitude"])
-        if label and -90 <= lat <= 90 and -180 <= lon <= 180:
-            return lat, lon, "auto", label
-    except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
-        pass
-    return gen.geocode("Kharkiv")
+        lat = float(data["latitude"])
+        lon = float(data["longitude"])
+        label = str(data.get("label") or "iPhone GPS").strip()[:100]
+    except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
+        raise RuntimeError(
+            "iPhone GPS location is missing or invalid. Run the iPhone "
+            "location shortcut first; expected file: " + str(LOCATION_FILE)
+        ) from exc
+
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise RuntimeError("iPhone GPS coordinates are outside valid latitude/longitude ranges.")
+    return lat, lon, "auto", label
 
 
 def make_iphone_prompt(now, weather, daily, scene):
     base = gen.make_prompt(now, weather, daily, scene)
-    marker = "\n\nLANDSCAPE:"
+    marker = "\\n\\nLANDSCAPE:"
     if marker not in base:
         raise RuntimeError("Unexpected base prompt format; refusing to generate.")
     _, weather_context = base.split(marker, 1)
     portrait_rules = (
-        "\n\nIPHONE PORTRAIT COMPOSITION: Compose specifically for a tall "
+        "\\n\\nIPHONE PORTRAIT COMPOSITION: Compose specifically for a tall "
         "vertical 9:19.5 screen, not a cropped landscape image. The road enters "
         "from the lower edge or lower foreground and makes a natural, readable "
         "curve through the lower-middle of the image, guiding the eye toward the "
@@ -130,20 +135,20 @@ def main():
     prompt = make_iphone_prompt(now, weather, daily, scene)
 
     print("Device: iPhone portrait")
-    print("Location:", place, f"({lat:.4f}, {lon:.4f})")
+    print("Location:", place, f"({lat:.6f}, {lon:.6f})")
     print("Local time:", now.isoformat())
     print("Forecast hour:", forecast_time)
     print("Scene:", scene)
     print("Weather:", gen.describe_weather(now, weather))
     print("Image size:", f"{args.width}x{args.height}")
     if args.dry_run:
-        print("\nPROMPT:\n" + prompt)
+        print("\\nPROMPT:\\n" + prompt)
         return
 
     env = gen.load_env(args.env)
     image_bytes = gen.generate(prompt, env, args.width, args.height, args.timeout)
     saved = publish(image_bytes, outdir, now)
-    print("\nSaved:", saved)
+    print("\\nSaved:", saved)
     print("Published:", outdir / "latest.jpg")
     print("Image bytes:", len(image_bytes))
 
