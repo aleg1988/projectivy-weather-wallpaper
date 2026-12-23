@@ -679,23 +679,23 @@ def holiday_description(now):
         mothers_day = may_first + timedelta(days=first_sunday_offset + 7)
         fixed = [
             (date(year, 1, 1), "New Year", "evergreen branches, a few tasteful warm festive lights and small celebratory details"),
-            (date(year, 1, 6), "Epiphany / Jordan Day in Ukraine", "a quiet winter waterside atmosphere with a few evergreen branches and subtle traditional details, without staged ceremonies or religious procession"),
+            (date(year, 1, 6), "January winter tradition", "a quiet winter waterside atmosphere with evergreen branches, natural ice patterns where weather permits and subtle seasonal details; no religious symbols or ceremonies"),
             (date(year, 2, 14), "Valentine's Day", "a restrained touch of warm red accents and a few heart-shaped natural decorations, never a romantic greeting-card scene"),
             (date(year, 3, 8), "early spring celebration", "early spring flowers and delicate fresh decorative details, understated and natural"),
             (date(year, 6, 28), "Constitution Day of Ukraine", "subtle blue-and-yellow Ukrainian color accents in a small ribbon or floral arrangement, with no text or political banners"),
             (date(year, 8, 23), "Ukrainian Flag Day", "a small tasteful blue-and-yellow ribbon or fabric accent moving naturally in the breeze, no lettering"),
             (date(year, 8, 24), "Ukraine's Independence Day", "subtle blue-and-yellow festive accents and a few seasonal flowers, dignified and understated, no text or banners"),
             (date(year, 10, 31), "Halloween", "a few small carved pumpkins or warm lanterns tucked naturally near a cabin or woodland edge, atmospheric rather than frightening"),
-            (date(year, 12, 6), "St Nicholas Day", "a small traditional winter seasonal detail, a few evergreen branches and a modest warm lantern"),
-            (date(year, 12, 25), "Christmas", "tasteful evergreen garlands, a few warm lights and a small traditional star ornament, cozy but not crowded"),
+            (date(year, 12, 6), "St Nicholas Day", "a cozy early-winter seasonal atmosphere with evergreen branches, a small lantern and a modest wrapped gift; no religious symbols or figures"),
+            (date(year, 12, 25), "Christmas", "tasteful evergreen garlands, a few warm lights, natural winter greenery and understated cozy decorations; no nativity scenes, religious figures or symbols"),
         ]
         events.extend((day, name, motif) for day, name, motif in fixed)
         events.extend([
-            (easter - timedelta(days=7), "Orthodox Palm Sunday", "fresh willow branches and early spring greenery arranged naturally"),
-            (easter - timedelta(days=2), "Orthodox Good Friday", "quiet, restrained spring atmosphere with simple willow branches and flowers; no dramatic religious imagery"),
-            (easter, "Orthodox Easter", "tasteful decorated pysanky eggs, spring flowers and willow branches arranged as small natural details"),
-            (easter + timedelta(days=39), "Orthodox Ascension", "a calm late-spring landscape with fresh greenery and a restrained traditional festive detail, without staged religious scenes"),
-            (easter + timedelta(days=49), "Orthodox Pentecost / Trinity", "lush late-spring greenery, birch branches and fresh seasonal flowers arranged as subtle traditional decorations, without staged religious scenes"),
+            (easter - timedelta(days=7), "Spring willow tradition", "fresh willow branches and early spring greenery arranged naturally as a subtle Ukrainian seasonal custom; no religious scenes"),
+            (easter - timedelta(days=2), "Quiet spring days", "a calm, understated spring landscape with fresh greenery and a few seasonal flowers; no religious imagery or solemn staged scenes"),
+            (easter, "Easter", "a few traditional Ukrainian pysanky eggs, spring flowers and willow branches as small cultural seasonal details; no crosses, churches, religious figures or ceremony"),
+            (easter + timedelta(days=39), "Late-spring celebration", "a calm late-spring landscape with fresh greenery and a few seasonal flowers; no religious symbols, buildings or ceremonies"),
+            (easter + timedelta(days=49), "Green holiday", "lush late-spring greenery, birch branches and fresh seasonal flowers arranged as subtle Ukrainian seasonal decorations; no religious symbols or ceremonies"),
             (vyshyvanka, "Vyshyvanka Day", "a small traditional Ukrainian embroidered textile detail with authentic restrained ornament, no text"),
             (mothers_day, "Mother's Day", "a modest arrangement of seasonal flowers and soft spring colors"),
         ])
