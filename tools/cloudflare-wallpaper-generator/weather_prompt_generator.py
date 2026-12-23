@@ -149,6 +149,63 @@ def geocode(city):
     )
 
 
+def gfs_snow_depth(lat, lon, tz_name, forecast_time):
+    """Optional comparison for the same local forecast hour, in metres."""
+    params = dict(latitude=lat, longitude=lon, timezone=tz_name,
+                  hourly="snow_depth", past_days=1, forecast_days=2)
+    try:
+        data = http_json("https://api.open-meteo.com/v1/gfs?" +
+                         urllib.parse.urlencode(params), timeout=5)
+        if data["hourly_units"]["snow_depth"] != "m":
+            return None
+        hourly = data["hourly"]
+        index = hourly["time"].index(forecast_time)
+        depth = float(hourly["snow_depth"][index])
+        return depth if depth >= 0 else None
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return None
+
+
+def landscape_snow(hour, hourly, indices, gfs):
+    """Visual heuristic, not a measurement. Never subtract melt from forecast depth."""
+    depth = hour["snow_depth"]
+    if (hour.get("snowfall") or 0) >= 0.1:
+        return depth, "active snowfall"
+    above_zero = 0
+    rain_mm = 0.0
+    snow_cm = 0.0
+    samples = 0
+    fresh_cm = 0.0
+    for i in reversed(indices):
+        snow = hourly["snowfall"][i]
+        if snow is not None:
+            samples += 1
+            snow_cm += snow
+            if i >= indices[-1] - 5:
+                fresh_cm += snow
+        # Count thaw since the latest appreciable snowfall, at most 48 h.
+        if snow_cm < 0.1 and i >= indices[-1] - 47:
+            temp = hourly["temperature_2m"][i]
+            if temp is not None and temp > 0:
+                above_zero += 1
+                rain_mm += (hourly["rain"][i] or 0) + (hourly["showers"][i] or 0)
+
+    if fresh_cm >= 1:
+        return depth, "recent snowfall"
+    mild = (hour.get("temperature_2m") or 0) > 0
+    no_snow_week = samples >= 160 and snow_cm < 0.1
+    thaw = above_zero >= 24 or (above_zero >= 6 and rain_mm >= 2)
+    disputed = gfs is not None and gfs < SNOW_COVER_M
+    shallow = depth <= 0.05
+    if shallow and (thaw or (mild and no_snow_week)) and (disputed or gfs is None):
+        return 0.0, "bare ground after warmth, no supporting second forecast"
+    if shallow and disputed and mild and above_zero >= 6:
+        return 0.0, "bare ground after thaw, models disagree"
+    if disputed or (shallow and (thaw or (mild and no_snow_week))):
+        return min(depth, SNOW_COVER_M / 2), "patches only, uncertain cover"
+    return depth, "retain forecast cover"
+
+
 def fetch_weather(lat, lon, timezone):
     params = {
         "latitude": lat, "longitude": lon, "timezone": timezone,
@@ -215,6 +272,13 @@ def fetch_weather(lat, lon, timezone):
     hour["max_freezing_streak_7d"] = max_freezing_streak_7d
     hour["consecutive_freezing_hours"] = consecutive_freezing_hours
     hour["consecutive_warm_hours"] = consecutive_warm_hours
+    depth = hour.get("snow_depth") or 0
+    if depth > 0:
+        gfs = gfs_snow_depth(lat, lon, tz_name, times[idx])
+        visual, reason = landscape_snow(hour, data["hourly"], recent_indices, gfs)
+        hour["landscape_snow_m"] = visual
+        comparison = "unavailable" if gfs is None else f"{gfs * 100:.1f} cm"
+        print(f"Snow: Open-Meteo {depth * 100:.1f} cm, GFS {comparison}, {reason}")
     return now, hour, daily, data.get("timezone", tz_name), times[idx]
 
 
@@ -487,7 +551,7 @@ def describe_weather(now, w):
     snow = _number(w, "snowfall") or 0
     precip = _number(w, "precipitation") or 0
     probability = _number(w, "precipitation_probability")
-    snow_depth = _number(w, "snow_depth") or 0
+    snow_depth = w.get("landscape_snow_m", w.get("snow_depth")) or 0
     cape = _number(w, "cape")
     lightning = _number(w, "lightning_potential")
     uv = _number(w, "uv_index")
@@ -735,8 +799,10 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
     weather_text = describe_weather(now, weather)
     holiday_text = holiday_description(now)
     temp = _number(weather, "temperature_2m")
-    snow_depth = _number(weather, "snow_depth") or 0
+    snow_depth = weather.get("landscape_snow_m", weather.get("snow_depth")) or 0
     snowfall = _number(weather, "snowfall") or 0
+    if not snow_depth:
+        scene = scene.replace("snow-dusted peaks", "rocky peaks").replace("snowy summits", "rugged summits")
     snow_confirmed = snow_depth >= SNOW_COVER_M or snowfall >= 0.1
 
     if season_key == "winter":
@@ -746,7 +812,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             "autumn foliage. "
         )
         if snow_depth >= SNOW_COVER_M:
-            rules += "Match the measured snow depth on the ground. "
+            rules += "Match the forecast snow depth on the ground. "
         elif snow_depth > 0:
             rules += "Keep only thin patches of snow in shaded places, with exposed dormant grass. "
         elif snowfall > 0 or weather.get("weather_code") in (71, 73, 75, 77, 85, 86):
@@ -897,7 +963,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
         )
 
     rules += (
-        " Match the measured weather: " + weather_text
+        " Match the forecast weather: " + weather_text
         + ". Let weather change only the sky, cloud structure, visibility, "
         "lighting, surface reflections and the movement or wetness of existing "
         "natural elements. Preserve the selected landscape's single location, "
