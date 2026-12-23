@@ -18,6 +18,8 @@ OPEN_METEO = "https://api.open-meteo.com/v1/forecast"
 GEOCODING = "https://geocoding-api.open-meteo.com/v1/search"
 MODEL = "@cf/black-forest-labs/flux-2-klein-4b"
 
+SNOW_COVER_M = 0.01  # Open-Meteo reports snow depth in metres; 1 cm for settled cover.
+
 HOURLY = [
     "temperature_2m", "relative_humidity_2m", "dew_point_2m",
     "apparent_temperature", "precipitation_probability", "precipitation",
@@ -264,9 +266,9 @@ def moon_description(now, weather=None, latitude=None, longitude=None):
     altitude = math.degrees(math.asin(max(-1.0, min(1.0, sin_altitude))))
 
     # Approximate illuminated fraction of the lunar disc.
-    epoch = datetime(2000, 1, 6, 18, 14, tzinfo=now.tzinfo)
+    epoch = datetime(2000, 1, 6, 18, 14, tzinfo=timezone.utc)
     synodic_month = 29.530588853
-    age = ((now - epoch).total_seconds() / 86400.0) % synodic_month
+    age = ((utc_now - epoch).total_seconds() / 86400.0) % synodic_month
     phase = age / synodic_month
     illumination = (1.0 - math.cos(2.0 * math.pi * phase)) / 2.0
     if illumination < 0.04:
@@ -602,8 +604,8 @@ def describe_weather(now, w):
             "unless current conditions indicate it"
         )
 
-    if snow_depth >= 1:
-        parts.append("existing settled snow cover on the ground")
+    if snow_depth >= SNOW_COVER_M:
+        parts.append(f"existing settled snow cover on the ground, about {snow_depth * 100:.1f} cm deep")
     elif snow_depth > 0:
         parts.append("very thin patchy remnants of snow in shaded places")
     if code in (45, 48) or (
@@ -735,7 +737,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
     temp = _number(weather, "temperature_2m")
     snow_depth = _number(weather, "snow_depth") or 0
     snowfall = _number(weather, "snowfall") or 0
-    snow_confirmed = snow_depth >= 1.0 or snowfall >= 0.1
+    snow_confirmed = snow_depth >= SNOW_COVER_M or snowfall >= 0.1
 
     if season_key == "winter":
         rules = (
@@ -743,12 +745,14 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             "conifers and cold muted colors. No summer meadows, flowers or "
             "autumn foliage. "
         )
-        rules += (
-            "Forecast confirms snow: show realistic snow cover and snow on branches. "
-            if snow_confirmed else
-            "No meaningful snow cover: snow-free winter ground and dormant grass; "
-            "do not invent a snowy landscape. "
-        )
+        if snow_depth >= SNOW_COVER_M:
+            rules += "Match the measured snow depth on the ground. "
+        elif snow_depth > 0:
+            rules += "Keep only thin patches of snow in shaded places, with exposed dormant grass. "
+        elif snowfall > 0 or weather.get("weather_code") in (71, 73, 75, 77, 85, 86):
+            rules += "Show falling snow without established ground cover. "
+        else:
+            rules += "Snow-free winter ground and dormant grass; do not invent a snowy landscape. "
         freezing_streak = int(weather.get("consecutive_freezing_hours", 0) or 0)
         freezing_week = int(weather.get("max_freezing_streak_7d", 0) or 0)
         warm_streak = int(weather.get("consecutive_warm_hours", 0) or 0)
@@ -903,6 +907,11 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
     )
     night_rules = ""
     if time_text.lower().startswith("astronomical night;"):
+        artificial_light = (
+            "Allow only a few tiny, dim, warm holiday lights, with no glow on the surroundings. "
+            if holiday_text and ("lights" in holiday_text or "lantern" in holiday_text)
+            else "No artificial lights. "
+        )
         night_rules = (
             "NIGHT EXPOSURE OVERRIDE: This is a genuinely dark rural night, not "
             "blue-hour, not dusk, not twilight and not a bright cinematic night. "
@@ -911,13 +920,14 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             "Mountains, trees, road and banks must read mostly as dark silhouettes "
             "with only subtle detail visible where faint natural light reaches. "
             "Do not brighten the foreground to make details visible. No ambient "
-            "fill light, no artificial lights, no illuminated horizon, no glowing "
+            "fill light, no illuminated horizon, no glowing "
             "clouds and no daylight-like exposure. Moonlight, if physically "
             "available, may create only small dim highlights on a few exposed "
             "surfaces; it must not illuminate the whole landscape. Clouds block "
             "moonlight rather than glowing. Preserve deep black shadows across "
             "most of the scene. The image should look unmistakably like a quiet "
             "rural night viewed by a human eye after dark. "
+            + artificial_light
         )
     return (
         STYLE + "\n\nLANDSCAPE: " + scene + ".\n"
@@ -994,7 +1004,7 @@ def season_name(month):
     return "autumn"
 
 
-def choose_scene(history_path, month):
+def choose_scene(history_path, month, *, record=True):
     path = Path(history_path)
     history = []
     try:
@@ -1007,6 +1017,8 @@ def choose_scene(history_path, month):
     recent = set(history[-6:])
     choices = [scene for scene in pool if scene not in recent] or pool[:]
     scene = random.choice(choices)
+    if not record:
+        return scene
     history.append(scene)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(history[-12:], ensure_ascii=False, indent=2))
@@ -1049,7 +1061,7 @@ def main():
         lat, lon, timezone
     )
     history_path = str(Path(args.output_dir) / "scene_history.json")
-    scene = choose_scene(history_path, now.month)
+    scene = choose_scene(history_path, now.month, record=not args.dry_run)
     prompt = make_prompt(now, weather, daily, scene, lat, lon)
 
     print("Location:", place, f"({lat:.4f}, {lon:.4f})")
