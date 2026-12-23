@@ -55,8 +55,10 @@ def load_location():
     return lat, lon, "auto", label
 
 
-def make_iphone_prompt(now, weather, daily, scene):
-    base = gen.make_prompt(now, weather, daily, scene)
+def make_iphone_prompt(now, weather, daily, scene, latitude, longitude):
+    base = gen.make_prompt(
+        now, weather, daily, scene, latitude=latitude, longitude=longitude
+    )
     marker = "\n\nLANDSCAPE:"
     if marker not in base:
         raise RuntimeError("Unexpected base prompt format; refusing to generate.")
@@ -132,7 +134,7 @@ def main():
     now, weather, daily, timezone, forecast_time = gen.fetch_weather(lat, lon, timezone)
     outdir = Path(args.output_dir)
     scene = gen.choose_scene(str(outdir / "scene_history.json"), now.month)
-    prompt = make_iphone_prompt(now, weather, daily, scene)
+    prompt = make_iphone_prompt(now, weather, daily, scene, lat, lon)
 
     print("Device: iPhone portrait")
     print("Location:", place, f"({lat:.6f}, {lon:.6f})")
