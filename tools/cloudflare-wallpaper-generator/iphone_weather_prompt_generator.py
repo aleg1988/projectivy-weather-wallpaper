@@ -25,13 +25,13 @@ IPHONE_STYLE = (
     "hand-drawn contours, carefully constructed organic forms, layered shapes, "
     "intricate surface detail, visible fine texture, and deliberate natural "
     "light-and-shadow design. Clearly illustrated and art-directed, never a "
-    "photograph. Build one coherent continuous landscape with a winding road, "
+    "photograph. Build one coherent continuous landscape with a continuous paved road, "
     "a small area of visible water, and a clearly visible mountain range. "
     "Use complex rock faces, overlapping ridgelines, detailed shorelines, "
     "weather-dependent water texture and seasonally correct ice. "
     "Distinct foreground, middle ground and distant background; atmospheric "
     "depth; expressive clouds; nuanced natural light. No text, lettering, "
-    "numbers, logos, people, dominant buildings, borders, frames, collage "
+    "numbers, logos, dominant buildings, borders, frames, collage "
     "panels, photography, photorealism, 3D, CGI, flat vector art, primitive "
     "geometric forms, minimalism, or vignette."
 )
@@ -57,7 +57,7 @@ def load_location():
 
 def make_iphone_prompt(now, weather, daily, scene, latitude, longitude):
     base = gen.make_prompt(
-        now, weather, daily, scene, latitude=latitude, longitude=longitude
+        now, weather, daily, scene, latitude=latitude, longitude=longitude, portrait=True
     )
     marker = "\n\nLANDSCAPE:"
     if marker not in base:
@@ -65,11 +65,9 @@ def make_iphone_prompt(now, weather, daily, scene, latitude, longitude):
     _, weather_context = base.split(marker, 1)
     portrait_rules = (
         "\n\nIPHONE PORTRAIT COMPOSITION: Compose specifically for a tall "
-        "vertical 9:19.5 screen, not a cropped landscape image. The road enters "
-        "from the lower edge or lower foreground and makes a natural, readable "
-        "curve through the lower-middle of the image, guiding the eye toward the "
-        "small lake or narrow river in the middle distance. Keep both banks in view "
-        "and leave the lower foreground to the road, rocks and vegetation. Keep any selected wildlife, boats or buildings small, below the clock area. "
+        "vertical 9:19.5 screen. Keep the road and channel visually separate through "
+        "the lower half. Preserve the chosen route and keep its continuation visible "
+        "until it passes behind land or trees. Place selected accents below the clock. "
         "Place the layered mountain range across the upper-middle distance, with "
         "a naturally proportioned sky above it. Preserve clear separation between "
         "road, water, forested banks and mountains. Keep the main landscape "
