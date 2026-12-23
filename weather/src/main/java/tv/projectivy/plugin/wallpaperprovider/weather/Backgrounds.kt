@@ -50,6 +50,7 @@ object Backgrounds {
     const val SOURCE_RADAR = "radar"
     const val SOURCE_SATELLITE = "satellite"
     const val SOURCE_WIND = "wind"
+    const val SOURCE_VPS = "vps"
 
     /** Folder the user drops images into. No runtime permission needed. */
     fun localFolder(context: Context): File =

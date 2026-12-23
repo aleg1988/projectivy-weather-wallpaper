@@ -18,6 +18,22 @@ import weather_prompt_generator as gen
 
 CITY = "Kharkiv"
 STATE = Path.home() / "weather_monitor_state.json"
+LOCATION_FILE = Path.home() / "weather_location.json"
+
+
+def load_location():
+    """Use the latest location sent by Projectivy, falling back to Kharkiv."""
+    if LOCATION_FILE.exists():
+        try:
+            data = json.loads(LOCATION_FILE.read_text(encoding="utf-8"))
+            label = str(data["label"]).strip()[:100]
+            lat = float(data["latitude"])
+            lon = float(data["longitude"])
+            if label and -90 <= lat <= 90 and -180 <= lon <= 180:
+                return lat, lon, "auto", label
+        except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+            print("Warning: invalid weather_location.json; using fallback city.")
+    return gen.geocode(CITY)
 GENERATOR = Path(__file__).with_name("weather_prompt_generator.py")
 WALLPAPERS = Path.home() / "weather-wallpapers"
 COOLDOWN_SECONDS = 60 * 60
@@ -176,9 +192,15 @@ def main():
         action="store_true",
         help="Check conditions and show the decision without saving state or generating.",
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Generate and publish a new wallpaper regardless of weather changes or cooldown.",
+    )
     args = parser.parse_args()
 
-    lat, lon, tz_name, place = gen.geocode(CITY)
+    lat, lon, tz_name, place = load_location()
+    location_key = f"{lat:.5f},{lon:.5f}"
     now, weather, daily, tz_name, forecast_time = gen.fetch_weather(
         lat, lon, tz_name
     )
@@ -201,7 +223,8 @@ def main():
             save_state({
                 "baseline": current,
                 "period": period,
-                "last_generated": None
+                "last_generated": None,
+                "location": location_key
             })
             print("Baseline and day period saved. No image generated.")
         return
@@ -216,8 +239,11 @@ def main():
 
     weather_reason = significant_change(baseline, current)
     time_changed = previous_period != period
+    location_changed = state.get("location") != location_key
 
-    if weather_reason and time_changed:
+    if location_changed:
+        reason = "location changed: " + place
+    elif weather_reason and time_changed:
         reason = weather_reason + " and day period changed"
     elif weather_reason:
         reason = weather_reason
@@ -226,13 +252,16 @@ def main():
     else:
         reason = None
 
+    if args.force:
+        reason = "forced wallpaper refresh"
+
     if not reason:
         print("No significant weather or day-period change. No image generated.")
         return
 
     print("Significant change:", reason)
     last_generated = state.get("last_generated")
-    if last_generated is not None:
+    if last_generated is not None and not location_changed and not args.force:
         elapsed = datetime.now(timezone.utc).timestamp() - float(last_generated)
         if elapsed < COOLDOWN_SECONDS:
             remaining = int(COOLDOWN_SECONDS - elapsed)
@@ -245,7 +274,13 @@ def main():
 
     print("Starting wallpaper generator...")
     result = subprocess.run(
-        [sys.executable, str(GENERATOR), "--city", CITY],
+        [
+            sys.executable, str(GENERATOR),
+            "--lat", str(lat),
+            "--lon", str(lon),
+            "--timezone", tz_name,
+            "--place", place,
+        ],
         cwd=str(Path.home()),
         check=False,
     )
@@ -257,6 +292,7 @@ def main():
     state["baseline"] = current
     state["period"] = period
     state["last_generated"] = datetime.now(timezone.utc).timestamp()
+    state["location"] = location_key
     save_state(state)
     print("Generation succeeded. Weather baseline updated.")
 

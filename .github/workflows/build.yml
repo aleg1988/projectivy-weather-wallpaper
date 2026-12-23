@@ -5,6 +5,8 @@ on:
     branches: [ main ]
     tags: [ 'v*' ]
   workflow_dispatch:
+  pull_request:
+    branches: [ main ]
 
 permissions:
   contents: write
@@ -46,6 +48,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          LOCATION_SYNC_TOKEN: ${{ secrets.LOCATION_SYNC_TOKEN }}
         run: ./gradlew :weather:assembleDebug --no-daemon
 
       - name: Report signing identity

@@ -263,6 +263,7 @@
     <string name="background_pack">Набор обоев сообщества</string>
     <string name="background_satellite">Спутниковый снимок</string>
     <string name="background_wind">Карта движения ветра</string>
+    <string name="background_vps">Погодные обои с VPS (автообновление)</string>
     <string name="wind_legend_title">Скорость ветра</string>
     <string name="setting_pack_title">Набор обоев</string>
     <string name="setting_pack_refresh_title">Обновить список наборов</string>

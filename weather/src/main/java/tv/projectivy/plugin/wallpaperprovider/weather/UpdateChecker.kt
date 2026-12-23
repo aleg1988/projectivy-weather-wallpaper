@@ -25,10 +25,10 @@ object UpdateChecker {
     private const val TAG = "UpdateChecker"
     private const val TIMEOUT_MS = 15_000
     private const val UA =
-        "ProjectivyWeatherWallpaper (+https://github.com/shortusername/projectivy-weather-wallpaper)"
+        "ProjectivyWeatherWallpaper (+https://github.com/aleg1988/projectivy-weather-wallpaper)"
 
     private const val LATEST_URL =
-        "https://api.github.com/repos/shortusername/projectivy-weather-wallpaper/releases/latest"
+        "https://api.github.com/repos/aleg1988/projectivy-weather-wallpaper/releases/latest"
 
     private const val APK_NAME = "update.apk"
 

@@ -10,7 +10,7 @@ import random
 import sys
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -62,63 +62,67 @@ SEASONS = {
 
 LANDSCAPES = {
     "winter": [
-        "a snow-free winter mountain valley, dark evergreen forests, bare deciduous trees and a cold winding river",
-        "a quiet winter lake beneath a pale sky, leafless trees, dark conifers and rugged distant mountains",
-        "a broad winter river valley with dormant vegetation, bare branches and layered hills",
-        "a rugged winter coastline with dark cliffs, cold sea, wind-shaped evergreens and muted vegetation",
-        "a dense winter forest of spruce and pine, bare birch trunks, a narrow stream and moss-covered rocks",
-        "a winter waterfall descending through a rocky forest gorge, dormant trees and dark evergreen slopes",
-        "a dramatic mountain pass with rocky slopes, conifers and bare trees under cold winter light",
-        "a secluded winter forest lake framed by dark pines and leafless trees"
+        "a winding asphalt road following the shore of a cold mountain lake, dark evergreen forest, bare birches and layered snow-dusted peaks",
+        "a narrow road curving beside a partly frozen river through a rugged mountain valley, conifers and leafless trees",
+        "a quiet mountain reservoir beside a winding road, rocky banks, dark pines and distant layered ridgelines",
+        "a road crossing a forested mountain valley beside a broad winter river, with bare branches and rugged peaks",
+        "a scenic road along a secluded alpine lake, ice gathering naturally at sheltered edges, dark evergreen slopes and rocky mountains",
+        "a winding road above a river gorge, detailed rock faces, winter woodland and distant mountain silhouettes",
+        "a mountain pass road descending toward a cold lake, layered cliffs, spruce forests and bare deciduous trees",
+        "a quiet road beside a broad mountain river, frosted grasses, exposed stones, conifers and distant snowy summits"
     ],
     "spring": [
-        "a mountain valley in early spring, budding trees, fresh grass and a winding river",
-        "a quiet lake surrounded by young leaves, flowering shrubs and distant mountains",
-        "a forest river valley with bright spring growth, delicate foliage and fresh green banks",
-        "a woodland stream among mossy rocks, ferns and newly unfurling leaves",
-        "a waterfall in a lush spring forest with flowering trees and vivid young vegetation",
-        "rolling spring hills with scattered blossoming trees and a distant forest",
-        "a panoramic chain of lakes among fresh green woodland and gently rolling hills",
-        "a countryside valley with a river, flowering meadows and young trees"
+        "a winding road beside a clear mountain lake, budding trees, fresh grass and layered rocky peaks",
+        "a narrow road following a lively river through a spring mountain valley, young leaves and flowering banks",
+        "a scenic road curving along a lake reflecting fresh green slopes and distant mountains",
+        "a forest road beside a stream and small waterfall, mossy rocks, ferns and newly unfurling leaves",
+        "a road crossing a lush valley beside a broad river, blossoming trees and layered mountain ridges",
+        "a quiet road along a mountain reservoir, fresh woodland, flowering shrubs and rocky slopes",
+        "a winding hillside road overlooking a river bend, spring meadows, young trees and distant peaks",
+        "a road through a flowering mountain gorge beside clear flowing water, detailed cliffs and fresh vegetation"
     ],
     "summer": [
-        "a sweeping mountain valley with a winding river, dense green forests and distant layered peaks",
-        "a quiet alpine lake reflecting lush forested slopes and dramatic distant mountains",
-        "a broad forested river valley with rich mature foliage along the water",
-        "rolling green summer hills, deep woodland and a distant mountain ridge",
-        "a rugged coastal landscape with cliffs, a secluded bay and wind-shaped trees",
-        "a dense old-growth forest opening onto a clear stream and mossy rocks",
-        "a highland summer meadow with scattered trees, rocky slopes and distant peaks",
-        "a waterfall descending through a richly detailed green forest gorge"
+        "a sweeping mountain road winding beside a blue alpine lake, dense green forests and distant layered peaks",
+        "a scenic asphalt road following a broad river through a lush mountain valley, detailed banks and forested slopes",
+        "a quiet road curving around a lake reflecting mature woodland, rocky cliffs and dramatic distant mountains",
+        "a winding road above a clear river gorge, rich summer foliage, textured rock faces and layered peaks",
+        "a road along a secluded mountain reservoir, deep green conifers, sunlit grasses and rugged ridgelines",
+        "a forest road crossing a stream on a small stone bridge, mossy rocks, dense foliage and distant mountains",
+        "a highland road beside a winding river, summer meadows, scattered trees and expansive mountain scenery",
+        "a dramatic coastal mountain road beside a deep blue bay, rugged cliffs, textured water and distant headlands"
     ],
     "autumn": [
-        "a mountain valley with golden birches, copper foliage, a winding river and distant peaks",
-        "a quiet lake reflecting forests of amber, gold and russet trees",
-        "a broad forested river valley in peak autumn color, with fallen leaves along the banks",
-        "rolling hills covered in autumn woodland with golden and copper foliage",
-        "a rugged coastal landscape with cliffs, a secluded bay and trees in muted autumn colors",
-        "an old-growth forest opening onto a clear stream, mossy rocks and fallen autumn leaves",
-        "a highland meadow bordered by golden trees, rocky slopes and distant peaks",
-        "a waterfall descending through a richly colored autumn forest gorge"
+        "a winding mountain road beside a lake reflecting golden birches, copper foliage and distant layered peaks",
+        "a scenic road following an autumn river through a forested mountain valley, amber trees and rocky slopes",
+        "a quiet asphalt road curving along a lake, golden and russet woodland, textured cliffs and distant mountains",
+        "a road above a river gorge, copper foliage, exposed rock faces and layered autumn mountain ridges",
+        "a winding road beside a mountain reservoir, golden trees, dark conifers and muted rocky slopes",
+        "a forest road beside a clear stream, mossy rocks, fallen leaves and distant mountain silhouettes",
+        "a hillside road overlooking a broad river bend, amber meadows, autumn woodland and distant peaks",
+        "a road through an autumn mountain pass beside a flowing river, richly textured cliffs and golden trees"
     ]
 }
 
 
 STYLE = (
-    "Create a breathtaking, immersive, full-screen environmental landscape illustration "
-    "for a large television. Premium hand-painted 2D Japanese animated feature-film "
-    "environment art, with a distinctive original visual identity. Extremely detailed "
-    "natural scenery, intricate organic shapes, layered foliage, carefully painted "
-    "rocks, trees, water and terrain, nuanced brushwork and rich painterly texture. "
-    "Beautiful cinematic composition, wide panoramic establishing shot, expansive "
-    "environment with strong foreground, middle ground and distant background, "
-    "atmospheric perspective, realistic environmental scale. Sophisticated color "
-    "harmony and cinematic natural lighting. The landscape is the main subject; sky "
-    "and weather are integrated naturally into the whole environment. Visually rich "
-    "but calm enough to work as a television wallpaper. Edge-to-edge image. "
-    "Absolutely no photorealism, no 3D, no CGI, no vector art, no flat minimalism, "
-    "no primitive cartoon shapes, no text, no lettering, no logos, no people, no "
-    "buildings as the main subject, no frame, no border, no poster, no vignette."
+    "Create a full-screen, highly detailed stylized 2D digital environmental "
+    "illustration for a large television. Match the look of sophisticated "
+    "schematic-painterly landscape concept art: expressive hand-drawn contours, "
+    "carefully constructed organic forms, layered shapes, intricate surface detail, "
+    "visible fine texture and deliberate light-and-shadow design. The image must "
+    "feel illustrated and art-directed, not like a photograph. Build a coherent "
+    "panoramic composition with a winding road in the foreground or middle ground, "
+    "a substantial river or lake beside it, and a clearly visible mountain range "
+    "in the distance. Give the road believable bends, shoulders and textured "
+    "asphalt; give the water readable reflections, ripples, shoreline detail and "
+    "seasonally correct ice when conditions justify it; give the mountains complex "
+    "rock faces, overlapping ridges and carefully shaded slopes. Use distinct "
+    "foreground, middle ground and distant background, atmospheric depth, expressive "
+    "cloud formations and nuanced cinematic natural light. Richly detailed but "
+    "calm enough for a television wallpaper. Edge-to-edge image. Absolutely no "
+    "photography, no photorealism, no 3D, no CGI, no vector-flat look, no primitive "
+    "geometric shapes, no minimalism, no text, no lettering, no logos, no people, "
+    "no dominant buildings, no frame, no border, no poster and no vignette."
 )
 
 
@@ -146,7 +150,7 @@ def geocode(city):
 def fetch_weather(lat, lon, timezone):
     params = {
         "latitude": lat, "longitude": lon, "timezone": timezone,
-        "forecast_days": 2, "hourly": ",".join(HOURLY),
+        "forecast_days": 2, "past_days": 7, "hourly": ",".join(HOURLY),
         "daily": ",".join(DAILY), "wind_speed_unit": "kmh",
         "precipitation_unit": "mm"
     }
@@ -171,10 +175,153 @@ def fetch_weather(lat, lon, timezone):
         key: values[day_idx] for key, values in day.items()
         if key != "time"
     }
+    # Track the recent cold spell so water only freezes after sustained sub-zero weather.
+    past_indices = []
+    for i, value in enumerate(times):
+        sample_time = datetime.fromisoformat(value).replace(tzinfo=now.tzinfo)
+        if sample_time <= now:
+            past_indices.append(i)
+    recent_indices = past_indices[-168:]
+    temps = [
+        data["hourly"]["temperature_2m"][i]
+        for i in recent_indices
+    ]
+    freezing_hours_7d = sum(
+        1 for value in temps if value is not None and float(value) <= -3.0
+    )
+    max_freezing_streak_7d = 0
+    current_freezing_streak = 0
+    for value in temps:
+        if value is not None and float(value) <= -3.0:
+            current_freezing_streak += 1
+            max_freezing_streak_7d = max(
+                max_freezing_streak_7d, current_freezing_streak
+            )
+        else:
+            current_freezing_streak = 0
+    consecutive_freezing_hours = 0
+    for value in reversed(temps):
+        if value is None or float(value) > -3.0:
+            break
+        consecutive_freezing_hours += 1
+    consecutive_warm_hours = 0
+    for value in reversed(temps):
+        if value is None or float(value) < 1.0:
+            break
+        consecutive_warm_hours += 1
+    hour["freezing_hours_7d"] = freezing_hours_7d
+    hour["max_freezing_streak_7d"] = max_freezing_streak_7d
+    hour["consecutive_freezing_hours"] = consecutive_freezing_hours
+    hour["consecutive_warm_hours"] = consecutive_warm_hours
     return now, hour, daily, data.get("timezone", tz_name), times[idx]
 
 
-def time_description(now, daily, weather=None):
+def moon_description(now, weather=None, latitude=None, longitude=None):
+    """Describe the Moon only when it is actually above the local horizon."""
+    import math
+
+    if latitude is None or longitude is None:
+        return "moon position unavailable; do not show the Moon or moonlight"
+
+    # Low-precision lunar coordinates (adequate for a visual above/below-horizon check).
+    utc_now = now.astimezone(timezone.utc)
+    j2000 = datetime(2000, 1, 1, 12, 0, tzinfo=timezone.utc)
+    jd = 2451545.0 + (utc_now - j2000).total_seconds() / 86400.0
+    days = jd - 2451545.0
+    rad = math.pi / 180.0
+
+    mean_longitude = (218.316 + 13.176396 * days) % 360.0
+    mean_anomaly = (134.963 + 13.064993 * days) % 360.0
+    argument_latitude = (93.272 + 13.229350 * days) % 360.0
+    lunar_longitude = mean_longitude + 6.289 * math.sin(mean_anomaly * rad)
+    lunar_latitude = 5.128 * math.sin(argument_latitude * rad)
+    obliquity = 23.439 - 0.0000004 * days
+
+    lon_r = lunar_longitude * rad
+    lat_r = lunar_latitude * rad
+    obl_r = obliquity * rad
+    right_ascension = math.atan2(
+        math.sin(lon_r) * math.cos(obl_r) - math.tan(lat_r) * math.sin(obl_r),
+        math.cos(lon_r)
+    )
+    declination = math.asin(
+        math.sin(lat_r) * math.cos(obl_r)
+        + math.cos(lat_r) * math.sin(obl_r) * math.sin(lon_r)
+    )
+
+    # Greenwich mean sidereal time and local hour angle.
+    t = (jd - 2451545.0) / 36525.0
+    gmst = (
+        280.46061837 + 360.98564736629 * days
+        + 0.000387933 * t * t - t * t * t / 38710000.0
+    ) % 360.0
+    hour_angle = ((gmst + float(longitude)) * rad - right_ascension + math.pi) % (2 * math.pi) - math.pi
+    lat_obs = float(latitude) * rad
+    sin_altitude = (
+        math.sin(lat_obs) * math.sin(declination)
+        + math.cos(lat_obs) * math.cos(declination) * math.cos(hour_angle)
+    )
+    altitude = math.degrees(math.asin(max(-1.0, min(1.0, sin_altitude))))
+
+    # Approximate illuminated fraction of the lunar disc.
+    epoch = datetime(2000, 1, 6, 18, 14, tzinfo=now.tzinfo)
+    synodic_month = 29.530588853
+    age = ((now - epoch).total_seconds() / 86400.0) % synodic_month
+    phase = age / synodic_month
+    illumination = (1.0 - math.cos(2.0 * math.pi * phase)) / 2.0
+    if illumination < 0.04:
+        phase_name = "new moon"
+    elif illumination > 0.96:
+        phase_name = "full moon"
+    elif phase < 0.25:
+        phase_name = "waxing crescent"
+    elif phase < 0.5:
+        phase_name = "waxing gibbous"
+    elif phase < 0.75:
+        phase_name = "waning gibbous"
+    else:
+        phase_name = "waning crescent"
+
+    if altitude <= 0.0:
+        return (
+            f"the Moon is below the local horizon (altitude {altitude:.1f} degrees); "
+            "do not show the Moon or moonlight"
+        )
+    if illumination < 0.04:
+        return "new moon; no visible lunar disc and no meaningful moonlight"
+
+    weather = weather or {}
+    cloud_values = [
+        value for value in (
+            weather.get("cloud_cover"), weather.get("cloud_cover_low"),
+            weather.get("cloud_cover_mid"), weather.get("cloud_cover_high")
+        ) if value is not None
+    ]
+    if cloud_values and max(float(value) for value in cloud_values) >= 65:
+        return (
+            f"{phase_name}, {illumination * 100:.0f}% illuminated; "
+            "the Moon is above the horizon but hidden by dense cloud; "
+            "do not show a visible lunar disc or direct moonlight"
+        )
+
+    if illumination < 0.08:
+        light_text = "almost no natural moonlight; keep the night genuinely dark"
+    elif illumination < 0.30:
+        light_text = "extremely faint moonlight with only tiny restrained highlights"
+    elif illumination < 0.65:
+        light_text = "weak moonlight, very dark shadows and a few faint silver-blue highlights"
+    else:
+        light_text = "restrained moonlight with narrow dim silver-blue highlights, never broad illumination"
+
+    return (
+        f"the Moon is above the local horizon at altitude {altitude:.1f} degrees; "
+        f"lunar phase {phase_name}, approximately {illumination * 100:.0f}% illuminated; "
+        f"{light_text}. Show it only as a naturally placed, correctly scaled object; "
+        "moonlight affects only exposed surfaces and never brightens the whole landscape"
+    )
+
+
+def time_description(now, daily, weather=None, latitude=None, longitude=None):
     sunrise = daily.get("sunrise")
     sunset = daily.get("sunset")
     cloud = (weather or {}).get("cloud_cover")
@@ -189,9 +336,27 @@ def time_description(now, daily, weather=None):
     else:
         light = "fully overcast sky and uniform diffused light, no direct sunbeams"
 
+    def moon_suffix():
+        return "; " + moon_description(now, weather, latitude, longitude)
+
     if sunrise and sunset:
         sr = datetime.fromisoformat(sunrise).replace(tzinfo=now.tzinfo)
         ss = datetime.fromisoformat(sunset).replace(tzinfo=now.tzinfo)
+        daylight_seconds = daily.get("daylight_duration")
+        if daylight_seconds is not None:
+            daylight_minutes = int(float(daylight_seconds) // 60)
+            daylight_hours, daylight_remainder = divmod(daylight_minutes, 60)
+            solar_context = (
+                f"seasonally accurate local daylight: sunrise at {sr:%H:%M}, "
+                f"sunset at {ss:%H:%M}, total daylight {daylight_hours} hours "
+                f"{daylight_remainder} minutes; daylight duration changes "
+                "naturally through the year"
+            )
+        else:
+            solar_context = (
+                f"follow the actual local sunrise at {sr:%H:%M} and "
+                f"sunset at {ss:%H:%M}, not fixed clock-hour lighting"
+            )
         if abs((now - sr).total_seconds()) <= 45 * 60:
             tone = (
                 "muted cool grey-blue dawn glow" if cloud is not None and cloud > 85
@@ -199,7 +364,8 @@ def time_description(now, daily, weather=None):
                 if cloud is not None and cloud > 50
                 else "soft dawn colors along the horizon"
             )
-            return "sunrise, " + tone + ", " + light
+            suffix = moon_suffix() if now < sr else ""
+            return "sunrise, " + tone + ", " + light + "; " + solar_context + suffix
         if abs((now - ss).total_seconds()) <= 45 * 60:
             tone = (
                 "muted cool grey-blue twilight, no vivid orange or red horizon"
@@ -208,14 +374,14 @@ def time_description(now, daily, weather=None):
                 if cloud is not None and cloud > 50
                 else "soft warm sunset colors along the horizon"
             )
-            return "sunset, " + tone + ", " + light
+            suffix = moon_suffix() if now > ss else ""
+            return "sunset, " + tone + ", " + light + "; " + solar_context + suffix
         if now < sr:
-            return "night before sunrise, deep blue pre-dawn atmosphere"
+            return "night before sunrise, deep blue pre-dawn atmosphere; " + solar_context + moon_suffix()
         if now > ss:
-            return (
-                "evening twilight moving into night"
-                if now.hour < 23 else "night, subtle moonlit atmosphere"
-            )
+            if (now - ss).total_seconds() <= 90 * 60:
+                return "evening twilight fading into night; " + solar_context + moon_suffix()
+            return "night; " + solar_context + moon_suffix()
 
     h = now.hour
     if 5 <= h < 8:
@@ -231,9 +397,8 @@ def time_description(now, daily, weather=None):
     elif 20 <= h < 22:
         period = "twilight"
     else:
-        return "night, subtle moonlit atmosphere"
+        return "night; " + moon_description(now, weather, latitude, longitude)
     return period + ", " + light
-
 
 def _number(data, key):
     value = data.get(key)
@@ -424,10 +589,10 @@ def load_env(path):
     return env
 
 
-def make_prompt(now, weather, daily, scene):
+def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
     season_key = season_name(now.month)
     season = SEASONS[now.month]
-    time_text = time_description(now, daily, weather)
+    time_text = time_description(now, daily, weather, latitude, longitude)
     weather_text = describe_weather(now, weather)
     temp = _number(weather, "temperature_2m")
     snow_depth = _number(weather, "snow_depth") or 0
@@ -446,10 +611,39 @@ def make_prompt(now, weather, daily, scene):
             "No meaningful snow cover: snow-free winter ground and dormant grass; "
             "do not invent a snowy landscape. "
         )
+        freezing_streak = int(weather.get("consecutive_freezing_hours", 0) or 0)
+        freezing_week = int(weather.get("max_freezing_streak_7d", 0) or 0)
+        warm_streak = int(weather.get("consecutive_warm_hours", 0) or 0)
+        if temp is not None and temp <= -3 and freezing_streak >= 120:
+            rules += (
+                "WATER FREEZE: sustained freezing weather for at least five days; "
+                "show the sheltered lake mostly frozen with detailed ice patterns, "
+                "subtle cracks and snow or frost near the banks. Keep a flowing river "
+                "partly open where current would prevent uniform ice. "
+            )
+        elif temp is not None and temp <= -3 and freezing_streak >= 72:
+            rules += (
+                "EARLY WATER FREEZE: sustained freezing weather for at least three "
+                "days; show ice forming along sheltered lake edges and coves, while "
+                "the central water remains dark and partly open. Do not depict a "
+                "solid frozen river. "
+            )
+        elif freezing_week >= 72 and (warm_streak >= 6 or (temp is not None and temp > 0)):
+            rules += (
+                "THAW: recent sustained freezing is now easing; show broken and "
+                "retreating ice near the shore, irregular open-water patches and "
+                "subtle meltwater. Do not show a uniformly frozen lake. "
+            )
+        else:
+            rules += (
+                "OPEN WATER: no sustained freeze is established; keep lakes and "
+                "rivers visibly liquid, with realistic reflections and ripples. "
+                "Cold air alone must not freeze the whole water body. "
+            )
         if temp is not None and temp > 0:
-            rules += "Above freezing: liquid water, no frozen lakes or thick frost. "
+            rules += "Above freezing: no new ice formation; retain liquid water except for remnants during a documented thaw. "
         elif temp is not None and temp <= 0:
-            rules += "Below freezing: frost or ice only where physically plausible. "
+            rules += "Sub-zero air: frost may form on shaded banks and rocks; lake ice depends on the sustained-freeze rules above. "
     elif season_key == "spring":
         rules = (
             "SPRING: budding branches, young leaves, emerging grass and gradual "
@@ -476,12 +670,37 @@ def make_prompt(now, weather, daily, scene):
         "landscape features. Do not add unforecast precipitation, snow, lightning "
         "or extreme wind. Keep all atmospheric effects physically plausible."
     )
+    night_rules = ""
+    if "night" in time_text.lower() or "twilight" in time_text.lower():
+        night_rules = (
+            "NIGHT EXPOSURE OVERRIDE: This is a genuinely dark rural night, not "
+            "blue-hour, not dusk, not twilight and not a bright cinematic night. "
+            "Render the overall image at very low nighttime luminance. The sky "
+            "must be deep navy to almost black, not bright blue or glowing. "
+            "Mountains, trees, road and banks must read mostly as dark silhouettes "
+            "with only subtle detail visible where faint natural light reaches. "
+            "Do not brighten the foreground to make details visible. No ambient "
+            "fill light, no artificial lights, no illuminated horizon, no glowing "
+            "clouds and no daylight-like exposure. Moonlight, if physically "
+            "available, may create only small dim highlights on a few exposed "
+            "surfaces; it must not illuminate the whole landscape. Clouds block "
+            "moonlight rather than glowing. Preserve deep black shadows across "
+            "most of the scene. The image should look unmistakably like a quiet "
+            "rural night viewed by a human eye after dark. "
+        )
     return (
         STYLE + "\n\nLANDSCAPE: " + scene + ".\n"
         + "SEASON: " + season + ".\n"
         + "TIME AND LIGHT: " + time_text + ".\n"
+        + night_rules
         + "CURRENT WEATHER: " + weather_text + ".\n"
         + "STRICT SEASONAL AND WEATHER RULES: " + rules + "\n"
+        + "COMPOSITION RULES: Keep all three signature elements clearly readable "
+        "in every image: a winding road, a substantial river or lake, and distant "
+        "mountains. They must belong to one continuous landscape, not separate "
+        "collage panels. Let the road lead the eye through the scene toward the "
+        "water and mountain range. Water must visibly respond to the actual season "
+        "and recent temperature history, following the freeze and thaw rules. "
         + "Create one coherent, richly detailed landscape. Integrate the actual "
         "time of day, season and combined weather conditions naturally into the "
         "entire environment."
@@ -570,6 +789,8 @@ def main():
     group.add_argument("--city", help="City name, resolved through Open-Meteo geocoding")
     group.add_argument("--lat", type=float, help="Latitude; requires --lon")
     parser.add_argument("--lon", type=float, help="Longitude")
+    parser.add_argument("--place", default="custom coordinates",
+                        help="Display name for custom coordinates")
     parser.add_argument("--timezone", default="auto", help="IANA timezone or auto")
     parser.add_argument("--env", default="/etc/cloudflare-ai.env")
     parser.add_argument(
@@ -589,7 +810,7 @@ def main():
         lat, lon, timezone, place = geocode(args.city)
     else:
         lat, lon, timezone, place = (
-            args.lat, args.lon, args.timezone, "custom coordinates"
+            args.lat, args.lon, args.timezone, args.place
         )
 
     now, weather, daily, timezone, forecast_time = fetch_weather(
@@ -597,7 +818,7 @@ def main():
     )
     history_path = str(Path(args.output_dir) / "scene_history.json")
     scene = choose_scene(history_path, now.month)
-    prompt = make_prompt(now, weather, daily, scene)
+    prompt = make_prompt(now, weather, daily, scene, lat, lon)
 
     print("Location:", place, f"({lat:.4f}, {lon:.4f})")
     print("Local time:", now.isoformat())
