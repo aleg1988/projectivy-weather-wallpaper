@@ -321,9 +321,72 @@ def moon_description(now, weather=None, latitude=None, longitude=None):
     )
 
 
+def solar_altitude_degrees(now, latitude, longitude):
+    """Calculate the Sun's geometric altitude for this instant and GPS position."""
+    import math
+
+    utc_now = now.astimezone(timezone.utc)
+    timestamp = utc_now.timestamp()
+    julian_day = 2440587.5 + timestamp / 86400.0
+    century = (julian_day - 2451545.0) / 36525.0
+
+    mean_longitude = (280.46646 + century * (36000.76983 + 0.0003032 * century)) % 360.0
+    mean_anomaly = 357.52911 + century * (35999.05029 - 0.0001537 * century)
+    eccentricity = 0.016708634 - century * (0.000042037 + 0.0000001267 * century)
+    anomaly_rad = math.radians(mean_anomaly)
+
+    equation_center = (
+        math.sin(anomaly_rad) * (1.914602 - century * (0.004817 + 0.000014 * century))
+        + math.sin(2.0 * anomaly_rad) * (0.019993 - 0.000101 * century)
+        + math.sin(3.0 * anomaly_rad) * 0.000289
+    )
+    true_longitude = mean_longitude + equation_center
+    omega = 125.04 - 1934.136 * century
+    apparent_longitude = (
+        true_longitude - 0.00569 - 0.00478 * math.sin(math.radians(omega))
+    )
+
+    mean_obliquity = (
+        23.0
+        + (26.0 + (
+            21.448 - century * (
+                46.815 + century * (0.00059 - century * 0.001813)
+            )
+        ) / 60.0) / 60.0
+    )
+    corrected_obliquity = mean_obliquity + 0.00256 * math.cos(math.radians(omega))
+    declination = math.asin(
+        math.sin(math.radians(corrected_obliquity))
+        * math.sin(math.radians(apparent_longitude))
+    )
+
+    y = math.tan(math.radians(corrected_obliquity) / 2.0) ** 2
+    l0 = math.radians(mean_longitude)
+    eq_time = 4.0 * math.degrees(
+        y * math.sin(2.0 * l0)
+        - 2.0 * eccentricity * math.sin(anomaly_rad)
+        + 4.0 * eccentricity * y * math.sin(anomaly_rad) * math.cos(2.0 * l0)
+        - 0.5 * y * y * math.sin(4.0 * l0)
+        - 1.25 * eccentricity * eccentricity * math.sin(2.0 * anomaly_rad)
+    )
+
+    utc_minutes = (
+        utc_now.hour * 60.0 + utc_now.minute
+        + utc_now.second / 60.0 + utc_now.microsecond / 60000000.0
+    )
+    true_solar_minutes = (utc_minutes + eq_time + 4.0 * float(longitude)) % 1440.0
+    hour_angle = true_solar_minutes / 4.0 - 180.0
+    hour_angle_rad = math.radians(hour_angle)
+    latitude_rad = math.radians(float(latitude))
+
+    cos_zenith = (
+        math.sin(latitude_rad) * math.sin(declination)
+        + math.cos(latitude_rad) * math.cos(declination) * math.cos(hour_angle_rad)
+    )
+    return 90.0 - math.degrees(math.acos(max(-1.0, min(1.0, cos_zenith))))
+
+
 def time_description(now, daily, weather=None, latitude=None, longitude=None):
-    sunrise = daily.get("sunrise")
-    sunset = daily.get("sunset")
     cloud = (weather or {}).get("cloud_cover")
     if cloud is None:
         light = "natural atmospheric lighting"
@@ -334,71 +397,68 @@ def time_description(now, daily, weather=None, latitude=None, longitude=None):
     elif cloud <= 85:
         light = "mostly cloudy sky and soft diffused daylight"
     else:
-        light = "fully overcast sky and uniform diffused light, no direct sunbeams"
+        light = "fully overcast sky and uniform diffused daylight, no direct sunbeams"
 
     def moon_suffix():
         return "; " + moon_description(now, weather, latitude, longitude)
 
-    if sunrise and sunset:
-        sr = datetime.fromisoformat(sunrise).replace(tzinfo=now.tzinfo)
-        ss = datetime.fromisoformat(sunset).replace(tzinfo=now.tzinfo)
-        daylight_seconds = daily.get("daylight_duration")
-        if daylight_seconds is not None:
-            daylight_minutes = int(float(daylight_seconds) // 60)
-            daylight_hours, daylight_remainder = divmod(daylight_minutes, 60)
-            solar_context = (
-                f"seasonally accurate local daylight: sunrise at {sr:%H:%M}, "
-                f"sunset at {ss:%H:%M}, total daylight {daylight_hours} hours "
-                f"{daylight_remainder} minutes; daylight duration changes "
-                "naturally through the year"
-            )
-        else:
-            solar_context = (
-                f"follow the actual local sunrise at {sr:%H:%M} and "
-                f"sunset at {ss:%H:%M}, not fixed clock-hour lighting"
-            )
-        if abs((now - sr).total_seconds()) <= 45 * 60:
-            tone = (
-                "muted cool grey-blue dawn glow" if cloud is not None and cloud > 85
-                else "subtle muted dawn colors through clouds"
-                if cloud is not None and cloud > 50
-                else "soft dawn colors along the horizon"
-            )
-            suffix = moon_suffix() if now < sr else ""
-            return "sunrise, " + tone + ", " + light + "; " + solar_context + suffix
-        if abs((now - ss).total_seconds()) <= 45 * 60:
-            tone = (
-                "muted cool grey-blue twilight, no vivid orange or red horizon"
-                if cloud is not None and cloud > 85
-                else "subdued warm twilight filtering through clouds"
-                if cloud is not None and cloud > 50
-                else "soft warm sunset colors along the horizon"
-            )
-            suffix = moon_suffix() if now > ss else ""
-            return "sunset, " + tone + ", " + light + "; " + solar_context + suffix
-        if now < sr:
-            return "night before sunrise, deep blue pre-dawn atmosphere; " + solar_context + moon_suffix()
-        if now > ss:
-            if (now - ss).total_seconds() <= 90 * 60:
-                return "evening twilight fading into night; " + solar_context + moon_suffix()
-            return "night; " + solar_context + moon_suffix()
+    # Solar phases are calculated from the current timestamp and GPS coordinates.
+    # Open-Meteo sunrise/sunset remain useful descriptive context, but never
+    # determine a fixed-duration twilight or night cutoff.
+    if latitude is not None and longitude is not None:
+        altitude = solar_altitude_degrees(now, latitude, longitude)
+        sunrise = daily.get("sunrise")
+        sunset = daily.get("sunset")
+        solar_context = ""
+        if sunrise and sunset:
+            sr = datetime.fromisoformat(sunrise).replace(tzinfo=now.tzinfo)
+            ss = datetime.fromisoformat(sunset).replace(tzinfo=now.tzinfo)
+            daylight_seconds = daily.get("daylight_duration")
+            if daylight_seconds is not None:
+                daylight_minutes = int(float(daylight_seconds) // 60)
+                daylight_hours, daylight_remainder = divmod(daylight_minutes, 60)
+                solar_context = (
+                    f"local sunrise {sr:%H:%M}, sunset {ss:%H:%M}, "
+                    f"daylight {daylight_hours} hours {daylight_remainder} minutes"
+                )
+            else:
+                solar_context = f"local sunrise {sr:%H:%M}, sunset {ss:%H:%M}"
+            solar_context += "; solar phase is calculated dynamically from current GPS coordinates and date"
 
-    h = now.hour
-    if 5 <= h < 8:
-        period = "dawn and early morning"
-    elif 8 <= h < 11:
-        period = "morning"
-    elif 11 <= h < 15:
-        period = "midday"
-    elif 15 <= h < 18:
-        period = "afternoon"
-    elif 18 <= h < 20:
-        period = "evening"
-    elif 20 <= h < 22:
-        period = "twilight"
-    else:
-        return "night; " + moon_description(now, weather, latitude, longitude)
-    return period + ", " + light
+        context = (solar_context + "; ") if solar_context else ""
+        if altitude > 6.0:
+            if altitude < 12.0:
+                return "early daylight after sunrise; " + context + light
+            if altitude > 0.0 and altitude < 6.0:
+                return "low-angle daylight near the horizon; " + context + light
+            return "daylight; " + context + light
+        if altitude > 0.0:
+            return "low-angle daylight near sunrise or sunset; " + context + light
+        if altitude > -6.0:
+            return (
+                "civil twilight, gradual natural transition between daylight and darkness; "
+                + context + "keep the landscape visible with subdued horizon light"
+                + moon_suffix()
+            )
+        if altitude > -12.0:
+            return (
+                "nautical twilight, noticeably dimmer blue-hour sky; "
+                + context + "darkening landscape with remaining natural sky glow"
+                + moon_suffix()
+            )
+        if altitude > -18.0:
+            return (
+                "astronomical twilight, very dim pre-night or post-sunset sky; "
+                + context + "only a faint residual glow near the horizon"
+                + moon_suffix()
+            )
+        return (
+            "astronomical night; genuinely dark rural conditions; "
+            + context + moon_suffix()
+        )
+
+    # If GPS coordinates are unavailable, do not invent a local solar phase.
+    return "natural lighting phase unavailable; do not assume night from the clock alone; " + light
 
 def _number(data, key):
     value = data.get(key)
@@ -671,7 +731,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
         "or extreme wind. Keep all atmospheric effects physically plausible."
     )
     night_rules = ""
-    if "night" in time_text.lower() or "twilight" in time_text.lower():
+    if time_text.lower().startswith("astronomical night;"):
         night_rules = (
             "NIGHT EXPOSURE OVERRIDE: This is a genuinely dark rural night, not "
             "blue-hour, not dusk, not twilight and not a bright cinematic night. "
