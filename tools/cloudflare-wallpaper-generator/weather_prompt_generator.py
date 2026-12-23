@@ -62,6 +62,25 @@ SEASONS = {
     12: "early winter, cold seasonal palette and dormant vegetation"
 }
 
+# Artistic seasonal guidance for distant high elevations only.
+WINTER_PEAKS = "Snow caps cover the high summits and upper ridges, with exposed rock on steep faces."
+SUMMER_PEAKS = "Mostly bare rocky peaks, with at most a few residual snow patches in the highest shaded gullies."
+SUMMIT_SNOW = {
+    1: WINTER_PEAKS,
+    2: WINTER_PEAKS,
+    3: "Broad winter snowfields remain high on the peaks, melting at their lower edges.",
+    4: "The snowline has retreated uphill, revealing rock between broken snowfields.",
+    5: "Only the highest crests and shaded gullies retain scattered spring snow.",
+    6: SUMMER_PEAKS,
+    7: SUMMER_PEAKS,
+    8: SUMMER_PEAKS,
+    9: "Mostly rocky summits with a first trace of snow on the highest tips.",
+    10: "A light dusting of snow outlines the high ridges above bare rock.",
+    11: "Expanding snow caps cover the summits and upper slopes in uneven bands.",
+    12: WINTER_PEAKS,
+}
+
+
 LANDSCAPES = {
     "winter": [
         "a winding asphalt road following the shore of a cold mountain lake, dark evergreen forest, bare birches and layered snow-dusted peaks",
@@ -801,8 +820,6 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
     temp = _number(weather, "temperature_2m")
     snow_depth = weather.get("landscape_snow_m", weather.get("snow_depth")) or 0
     snowfall = _number(weather, "snowfall") or 0
-    if not snow_depth:
-        scene = scene.replace("snow-dusted peaks", "rocky peaks").replace("snowy summits", "rugged summits")
     snow_confirmed = snow_depth >= SNOW_COVER_M or snowfall >= 0.1
 
     if season_key == "winter":
@@ -812,13 +829,13 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             "autumn foliage. "
         )
         if snow_depth >= SNOW_COVER_M:
-            rules += "Match the forecast snow depth on the ground. "
+            rules += "Match the forecast snow depth on the valley floor. "
         elif snow_depth > 0:
             rules += "Keep only thin patches of snow in shaded places, with exposed dormant grass. "
         elif snowfall > 0 or weather.get("weather_code") in (71, 73, 75, 77, 85, 86):
             rules += "Show falling snow without established ground cover. "
         else:
-            rules += "Snow-free winter ground and dormant grass; do not invent a snowy landscape. "
+            rules += "Snow-free winter valley with dormant grass and bare roads and banks. "
         freezing_streak = int(weather.get("consecutive_freezing_hours", 0) or 0)
         freezing_week = int(weather.get("max_freezing_streak_7d", 0) or 0)
         warm_streak = int(weather.get("consecutive_warm_hours", 0) or 0)
@@ -826,7 +843,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             rules += (
                 "WATER FREEZE: sustained freezing weather for at least five days; "
                 "show the sheltered lake mostly frozen with detailed ice patterns, "
-                "subtle cracks and snow or frost near the banks. Keep a flowing river "
+                "subtle cracks and frost near the banks. Keep a flowing river "
                 "partly open where current would prevent uniform ice. "
             )
         elif temp is not None and temp <= -3 and freezing_streak >= 72:
@@ -968,7 +985,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
         "lighting, surface reflections and the movement or wetness of existing "
         "natural elements. Preserve the selected landscape's single location, "
         "terrain and composition; do not introduce a second setting or unrelated "
-        "landscape features. Do not add unforecast precipitation, snow, lightning "
+        "landscape features. Do not add unforecast precipitation, valley snow, lightning "
         "or extreme wind. Keep all atmospheric effects physically plausible."
     )
     night_rules = ""
@@ -998,6 +1015,9 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
     return (
         STYLE + "\n\nLANDSCAPE: " + scene + ".\n"
         + "SEASON: " + season + ".\n"
+        + "HIGH SUMMITS: " + SUMMIT_SNOW[now.month]
+        + " Keep this alpine snow separate from the road, forest, banks and valley floor, "
+        "where local weather determines snow cover. Respect cloud, fog and nighttime darkness.\n"
         + ("HOLIDAY CONTEXT: " + holiday_text + "\n" if holiday_text else "")
         + "TIME AND LIGHT: " + time_text + ".\n"
         + night_rules
