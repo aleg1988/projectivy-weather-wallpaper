@@ -721,6 +721,53 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             "leaf fall appropriate to the month. No summer greenery or spring blossoms."
         )
 
+    # Add restrained, seasonally appropriate wildlife and an occasional cabin
+    # to make successive wallpapers feel less repetitive without changing the
+    # established landscape or forcing these details into every image.
+    wildlife = {
+        "winter": [
+            "A small group of roe deer standing naturally at the distant forest edge",
+            "A red fox moving quietly along the snowy or frosty woodland margin",
+            "A brown hare partly concealed among dormant winter grasses",
+            "A few small winter birds perched naturally on bare branches"
+        ],
+        "spring": [
+            "A pair of roe deer grazing quietly in a fresh meadow near the treeline",
+            "A red fox moving naturally along the far woodland edge",
+            "A brown hare among young grasses beside the road",
+            "A few ducks or other ordinary waterfowl near the quiet shoreline"
+        ],
+        "summer": [
+            "A pair of deer partly visible in the distant forest clearing",
+            "A red fox at the edge of the woodland, small in the composition",
+            "A squirrel on a nearby tree trunk, naturally integrated into the foreground",
+            "A few ducks or waterfowl moving across the lake near the far bank"
+        ],
+        "autumn": [
+            "A small group of roe deer among the distant amber woodland",
+            "A red fox crossing a quiet opening at the forest edge",
+            "A brown hare among fallen leaves and dry grasses",
+            "A small flock of seasonal birds resting near the water"
+        ]
+    }
+    if random.random() < 0.65:
+        rules += (
+            " WILDLIFE DETAIL: " + random.choice(wildlife[season_key]) + ". "
+            "Keep animals anatomically natural, correctly scaled and integrated "
+            "into the environment; they are incidental distant details, not "
+            "portraits or the main subject. Do not add people, pets, exotic "
+            "species or multiple unrelated animal groups. "
+        )
+    if random.random() < 0.35:
+        rules += (
+            "SMALL SHELTER: Include one modest, believable wooden forest cabin "
+            "or lakeside cottage, tucked naturally among trees or set back from "
+            "the road near the shore. It must remain a small secondary element, "
+            "not dominate the landscape. A faint warm window glow is allowed only "
+            "during dusk or night; in daylight the windows remain unlit. Do not "
+            "add a village, extra roads, fences, signs or other buildings. "
+        )
+
     rules += (
         " Match the measured weather: " + weather_text
         + ". Let weather change only the sky, cloud structure, visibility, "
