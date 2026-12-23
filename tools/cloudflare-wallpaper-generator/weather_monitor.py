@@ -36,7 +36,6 @@ def load_location():
     return gen.geocode(CITY)
 GENERATOR = Path(__file__).with_name("weather_prompt_generator.py")
 WALLPAPERS = Path.home() / "weather-wallpapers"
-COOLDOWN_SECONDS = 60 * 60
 RETAIN_IMAGES = 10
 
 
@@ -74,13 +73,43 @@ def make_snapshot(weather):
     else:
         precipitation = "none"
 
+    cloud = weather.get("cloud_cover")
+    humidity = weather.get("relative_humidity_2m")
+    temperature = weather.get("temperature_2m")
+    wind = weather.get("wind_speed_10m")
+    gusts = weather.get("wind_gusts_10m")
+
+    def band(value, limits, labels):
+        if value is None:
+            return "unknown"
+        value = float(value)
+        for limit, label in zip(limits, labels):
+            if value < limit:
+                return label
+        return labels[-1]
+
+    if code in (65, 67, 82, 75, 86):
+        precipitation_intensity = "heavy"
+    elif code in (53, 63, 73, 81, 96):
+        precipitation_intensity = "moderate"
+    elif precipitation != "none":
+        precipitation_intensity = "light"
+    else:
+        precipitation_intensity = "none"
+
     return {
         "category": weather_category(code),
         "precipitation": precipitation,
-        "cloud": weather.get("cloud_cover"),
-        "temperature": weather.get("temperature_2m"),
-        "wind": weather.get("wind_speed_10m"),
-        "gusts": weather.get("wind_gusts_10m"),
+        "precipitation_intensity": precipitation_intensity,
+        "cloud_band": band(cloud, (15, 40, 70), ("clear", "partly_cloudy", "mostly_cloudy", "overcast")),
+        "humidity_band": band(humidity, (35, 60, 80), ("dry", "normal", "humid", "very_humid")),
+        "temperature_band": band(temperature, (-5, 0, 5, 15, 25), ("severe_frost", "freezing", "cold", "cool", "mild", "warm")),
+        "wind_band": band(wind, (10, 20, 35, 50), ("calm", "light", "moderate", "strong", "very_strong")),
+        "gust_band": band(gusts, (25, 40, 60), ("light", "moderate", "strong", "severe")),
+        "cloud": cloud,
+        "temperature": temperature,
+        "wind": wind,
+        "gusts": gusts,
     }
 
 
@@ -89,6 +118,18 @@ def significant_change(old, new):
         return "weather type changed"
     if old["precipitation"] != new["precipitation"]:
         return "precipitation changed"
+
+    event_fields = (
+        ("precipitation_intensity", "precipitation intensity changed"),
+        ("cloud_band", "sky condition changed"),
+        ("humidity_band", "air humidity category changed"),
+        ("temperature_band", "temperature crossed a seasonal threshold"),
+        ("wind_band", "wind strength category changed"),
+        ("gust_band", "wind gust strength category changed"),
+    )
+    for key, reason in event_fields:
+        if old.get(key) != new.get(key):
+            return reason
 
     checks = (
         ("cloud", 25, "cloud cover changed by at least 25 percentage points"),
@@ -105,31 +146,20 @@ def significant_change(old, new):
 
 
 
-def day_period(now, daily):
-    """Return the current visual period using local sunrise and sunset."""
-    sunrise = daily.get("sunrise")
-    sunset = daily.get("sunset")
-
-    if sunrise and sunset:
-        sr = datetime.fromisoformat(sunrise).replace(tzinfo=now.tzinfo)
-        ss = datetime.fromisoformat(sunset).replace(tzinfo=now.tzinfo)
-
-        if now < sr - timedelta(minutes=45):
-            return "night"
-        if now < ss - timedelta(minutes=45):
-            return "morning" if now.hour < 11 else "day"
-        if now <= ss + timedelta(minutes=60):
-            return "evening"
-        return "night"
-
-    # Fallback if sunrise/sunset data is unavailable.
-    if 5 <= now.hour < 11:
-        return "morning"
-    if 11 <= now.hour < 18:
-        return "day"
-    if 18 <= now.hour < 20:
-        return "evening"
-    return "night"
+def day_period(now, latitude, longitude):
+    """Classify actual solar-light stages from the sun's geometric altitude."""
+    altitude = gen.solar_altitude_degrees(now, latitude, longitude)
+    if altitude <= -18:
+        return "astronomical_night"
+    if altitude <= -12:
+        return "nautical_twilight"
+    if altitude <= -6:
+        return "civil_twilight"
+    if altitude < 0:
+        return "sunrise_sunset_twilight"
+    if altitude < 6:
+        return "low_sun_golden_hour"
+    return "daylight"
 
 def save_state(state):
     STATE.parent.mkdir(parents=True, exist_ok=True)
@@ -205,7 +235,7 @@ def main():
         lat, lon, tz_name
     )
     current = make_snapshot(weather)
-    period = day_period(now, daily)
+    period = day_period(now, lat, lon)
 
     print("Location:", place)
     print("Local time:", now.isoformat())
@@ -260,13 +290,6 @@ def main():
         return
 
     print("Significant change:", reason)
-    last_generated = state.get("last_generated")
-    if last_generated is not None and not location_changed and not args.force:
-        elapsed = datetime.now(timezone.utc).timestamp() - float(last_generated)
-        if elapsed < COOLDOWN_SECONDS:
-            remaining = int(COOLDOWN_SECONDS - elapsed)
-            print("Cooldown active; pending change retained. Seconds remaining:", remaining)
-            return
 
     if args.dry_run:
         print("Dry run: generation would start, but no image was generated.")
