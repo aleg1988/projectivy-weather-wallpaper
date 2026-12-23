@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a new Projectivy wallpaper only after a significant weather change.
-
-Place this file beside weather_prompt_generator.py. The first normal run only
-creates a baseline; it never generates an image.
-"""
+"""Refresh Projectivy wallpaper on changes or after two hours."""
 
 import argparse
 import json
@@ -11,7 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from pathlib import Path
 
 import weather_prompt_generator as gen
@@ -37,6 +33,23 @@ def load_location():
 GENERATOR = Path(__file__).with_name("weather_prompt_generator.py")
 WALLPAPERS = Path.home() / "weather-wallpapers"
 RETAIN_IMAGES = 10
+
+
+MAX_IMAGE_AGE_SECONDS = 2 * 60 * 60
+
+
+def refresh_reason(now):
+    """Use the published image, including manual updates, in the location's zone."""
+    try:
+        published = (WALLPAPERS / "latest.jpg").stat().st_mtime
+    except FileNotFoundError:
+        return "missing latest.jpg"
+    previous = datetime.fromtimestamp(published, now.tzinfo)
+    if previous.date() != now.date() and gen.holiday_description(previous) != gen.holiday_description(now):
+        return "holiday period changed"
+    if now.timestamp() - published >= MAX_IMAGE_AGE_SECONDS:
+        return "wallpaper is at least 2 hours old"
+    return None
 
 
 def weather_category(code):
@@ -217,7 +230,7 @@ def cleanup_old_images():
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Monitor Kharkiv weather and generate only after significant changes."
+        description="Monitor Kharkiv weather and generate on changes or after two hours."
     )
     parser.add_argument(
         "--dry-run",
@@ -227,7 +240,7 @@ def main():
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Generate and publish a new wallpaper regardless of weather changes or cooldown.",
+        help="Generate and publish a new wallpaper regardless of changes or image age.",
     )
     args = parser.parse_args()
 
@@ -249,7 +262,8 @@ def main():
     state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
     baseline = state.get("baseline")
 
-    if not baseline:
+    due = refresh_reason(now)
+    if not baseline and not (due or args.force):
         print("No baseline exists. The first normal run will save it without generating.")
         if not args.dry_run:
             save_state({
@@ -261,7 +275,8 @@ def main():
             print("Baseline and day period saved. No image generated.")
         return
 
-    previous_period = state.get("period")
+    baseline = baseline or current
+    previous_period = state.get("period", period)
     if previous_period is None:
         print("No saved day period. Initializing without a time-based generation.")
         previous_period = period
@@ -284,11 +299,13 @@ def main():
     else:
         reason = None
 
+    if due:
+        reason = due
     if args.force:
         reason = "forced wallpaper refresh"
 
     if not reason:
-        print("No significant weather or day-period change. No image generated.")
+        print("No significant change. Wallpaper is under 2 hours old.")
         return
 
     print("Significant change:", reason)
