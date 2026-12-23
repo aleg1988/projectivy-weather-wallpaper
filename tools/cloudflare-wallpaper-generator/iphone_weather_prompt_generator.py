@@ -69,7 +69,7 @@ def make_iphone_prompt(now, weather, daily, scene, latitude, longitude):
         "from the lower edge or lower foreground and makes a natural, readable "
         "curve through the lower-middle of the image, guiding the eye toward the "
         "small lake or narrow river in the middle distance. Keep both banks in view "
-        "and leave the lower foreground to the road, rocks and vegetation. "
+        "and leave the lower foreground to the road, rocks and vegetation. Keep any selected wildlife, boats or buildings small, below the clock area. "
         "Place the layered mountain range across the upper-middle distance, with "
         "a naturally proportioned sky above it. Preserve clear separation between "
         "road, water, forested banks and mountains. Keep the main landscape "
@@ -154,7 +154,7 @@ def main():
     lat, lon, timezone, place = load_location()
     now, weather, daily, timezone, forecast_time = gen.fetch_weather(lat, lon, timezone)
     outdir = Path(args.output_dir)
-    scene = gen.choose_scene(str(outdir / "scene_history.json"), now.month)
+    scene = gen.choose_scene(str(outdir / "scene_history.json"), now.month, record=not args.dry_run)
     prompt = make_iphone_prompt(now, weather, daily, scene, lat, lon)
 
     print("Device: iPhone portrait")
