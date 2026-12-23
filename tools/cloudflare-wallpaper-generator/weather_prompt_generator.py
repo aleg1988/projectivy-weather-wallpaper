@@ -679,7 +679,7 @@ def holiday_description(now):
         mothers_day = may_first + timedelta(days=first_sunday_offset + 7)
         fixed = [
             (date(year, 1, 1), "New Year", "evergreen branches, a few tasteful warm festive lights and small celebratory details"),
-            (date(year, 1, 6), "Ukrainian Christmas season / Epiphany", "subtle Ukrainian winter festive details, evergreen branches and a traditional star-shaped ornament"),
+            (date(year, 1, 6), "Epiphany / Jordan Day in Ukraine", "a quiet winter waterside atmosphere with a few evergreen branches and subtle traditional details, without staged ceremonies or religious procession"),
             (date(year, 2, 14), "Valentine's Day", "a restrained touch of warm red accents and a few heart-shaped natural decorations, never a romantic greeting-card scene"),
             (date(year, 3, 8), "early spring celebration", "early spring flowers and delicate fresh decorative details, understated and natural"),
             (date(year, 6, 28), "Constitution Day of Ukraine", "subtle blue-and-yellow Ukrainian color accents in a small ribbon or floral arrangement, with no text or political banners"),
