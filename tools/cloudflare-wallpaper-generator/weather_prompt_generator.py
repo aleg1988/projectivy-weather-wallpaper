@@ -828,6 +828,8 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             "A small flock of seasonal birds resting near the water"
         ]
     }
+    # Choose one optional environmental accent per image. Keeping wildlife
+    # and the cabin mutually exclusive avoids clutter while preserving variety.
     if random.random() < 0.65:
         rules += (
             " WILDLIFE DETAIL: " + random.choice(wildlife[season_key]) + ". "
@@ -836,7 +838,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             "portraits or the main subject. Do not add people, pets, exotic "
             "species or multiple unrelated animal groups. "
         )
-    if random.random() < 0.35:
+    else:
         rules += (
             "SMALL SHELTER: Include one modest, believable wooden forest cabin "
             "or lakeside cottage, tucked naturally among trees or set back from "
@@ -845,9 +847,6 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             "during dusk or night; in daylight the windows remain unlit. Do not "
             "add a village, extra roads, fences, signs or other buildings. "
         )
-
-    if holiday_text:
-        rules += " " + holiday_text + " "
 
     rules += (
         " Match the measured weather: " + weather_text
