@@ -799,78 +799,96 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             "leaf fall appropriate to the month. No summer greenery or spring blossoms."
         )
 
-    # Add restrained, seasonally appropriate wildlife and an occasional cabin
-    # to make successive wallpapers feel less repetitive without changing the
-    # established landscape or forcing these details into every image.
+    # Select zero, one or two small scene accents. The main landscape always
+    # remains dominant; accents are independently selected and may be combined.
     wildlife = {
         "winter": [
-            "A small group of roe deer standing naturally at the distant forest edge",
-            "A red fox moving quietly along the natural woodland margin",
-            "A brown hare partly concealed among dormant winter grasses",
-            "A few small winter birds perched naturally on bare branches"
+            "a small group of roe deer at the distant forest edge",
+            "a red fox moving quietly along the natural woodland margin",
+            "a brown hare partly concealed among dormant winter grasses",
+            "a few small winter birds perched naturally on bare branches"
         ],
         "spring": [
-            "A pair of roe deer grazing quietly in a fresh meadow near the treeline",
-            "A red fox moving naturally along the far woodland edge",
-            "A brown hare among young grasses beside the road",
-            "A few ducks or other ordinary waterfowl near the quiet shoreline"
+            "a pair of roe deer grazing near the treeline",
+            "a red fox at the far woodland edge",
+            "a brown hare among young grasses beside the road",
+            "a few ordinary ducks near the quiet shoreline"
         ],
         "summer": [
-            "A pair of deer partly visible in the distant forest clearing",
-            "A red fox at the edge of the woodland, small in the composition",
-            "A squirrel on a nearby tree trunk, naturally integrated into the foreground",
-            "A few ducks or waterfowl moving across the lake near the far bank"
+            "a pair of deer partly visible in a distant forest clearing",
+            "a red fox at the woodland edge",
+            "a squirrel on a nearby tree trunk",
+            "a few ducks moving across the lake near the far bank"
         ],
         "autumn": [
-            "A small group of roe deer among the distant amber woodland",
-            "A red fox crossing a quiet opening at the forest edge",
-            "A brown hare among fallen leaves and dry grasses",
-            "A small flock of seasonal birds resting near the water"
+            "a small group of roe deer among distant amber woodland",
+            "a red fox crossing a quiet opening at the forest edge",
+            "a brown hare among fallen leaves and dry grasses",
+            "a small flock of seasonal birds near the water"
         ]
     }
-    # Choose one optional environmental accent per image. Wildlife selection
-    # is seasonally appropriate and lightly influenced by the time of day:
-    # crepuscular mammals are more likely in dim light, while birds are more
-    # likely in daylight. The cabin remains mutually exclusive with wildlife.
-    if random.random() < 0.65:
-        options = wildlife[season_key]
-        low_light = any(
-            marker in time_text.lower()
-            for marker in ("dawn", "sunrise", "sunset", "twilight", "dusk", "night")
-        )
-        if season_key == "winter":
-            weights = [3, 2, 3, 2]
-            if low_light:
-                weights = [3, 5, 3, 1]
-        elif season_key == "spring":
-            weights = [3, 2, 2, 3]
-            if low_light:
-                weights = [3, 4, 2, 1]
-        elif season_key == "summer":
-            weights = [2, 2, 3, 3]
-            if low_light:
-                weights = [3, 4, 2, 1]
+    shelters = [
+        "one modest wooden forest cabin tucked naturally among trees",
+        "one small lakeside cottage set back from the shore",
+        "one tiny rural roadside café integrated discreetly into the landscape"
+    ]
+    people = [
+        "one lone hiker walking along a suitable trail in the middle distance",
+        "two distant walkers following the road shoulder or a visible footpath",
+        "one angler standing quietly at a safe, accessible part of the shoreline"
+    ]
+    transport = [
+        "one ordinary car travelling naturally along the road, correctly scaled",
+        "one small vehicle parked discreetly at a believable roadside pull-off"
+    ]
+    # Cycling and motorcycles are included only when conditions are suitable.
+    precipitation = _number(weather, "precipitation") or 0
+    rain = _number(weather, "rain") or 0
+    showers = _number(weather, "showers") or 0
+    wind_speed = _number(weather, "wind_speed_10m") or 0
+    dry_conditions = precipitation < 0.1 and rain < 0.1 and showers < 0.1 and not snow_confirmed
+    if temp is not None and temp >= 8 and dry_conditions and wind_speed <= 25:
+        transport.append("one cyclist riding naturally along the road, wearing season-appropriate clothing")
+    if temp is not None and temp >= 15 and dry_conditions and wind_speed <= 25:
+        transport.append("one distant motorcyclist travelling along the road")
+    if temp is not None and temp >= 10 and dry_conditions:
+        people.append("one cyclist resting beside the road with a bicycle")
+    low_light = any(
+        marker in time_text.lower()
+        for marker in ("dawn", "sunrise", "sunset", "twilight", "dusk", "night")
+    )
+    if low_light:
+        people = people[:1]
+    accent_pools = {
+        "wildlife": wildlife[season_key],
+        "shelter": shelters,
+        "people": people,
+        "transport": transport
+    }
+    accent_count = random.choices([0, 1, 2], weights=[15, 65, 20], k=1)[0]
+    selected_categories = random.sample(list(accent_pools), k=accent_count)
+    selected_accents = []
+    for category in selected_categories:
+        options = accent_pools[category]
+        if category == "wildlife" and low_light:
+            mammal_options = options[:3]
+            selected_accents.append(random.choice(mammal_options))
         else:
-            weights = [3, 2, 3, 2]
-            if low_light:
-                weights = [3, 4, 3, 1]
-        animal_detail = random.choices(options, weights=weights, k=1)[0]
+            selected_accents.append(random.choice(options))
+    if selected_accents:
         rules += (
-            " WILDLIFE DETAIL: " + animal_detail + ". "
-            "Keep animals anatomically natural, correctly scaled and integrated "
-            "into the environment; they are subtle incidental details, not "
-            "portraits or the main subject. Keep them at a believable distance "
-            "and scale. Do not add people, pets, exotic species or multiple "
-            "unrelated animal groups. "
-        )
-    else:
-        rules += (
-            "SMALL SHELTER: Include one modest, believable wooden forest cabin "
-            "or lakeside cottage, tucked naturally among trees or set back from "
-            "the road near the shore. It must remain a small secondary element, "
-            "not dominate the landscape. A faint warm window glow is allowed only "
-            "during dusk or night; in daylight the windows remain unlit. Do not "
-            "add a village, extra roads, fences, signs or other buildings. "
+            " SCENE ACCENTS: " + "; ".join(selected_accents) + ". "
+            "These are small secondary details in the same continuous landscape, "
+            "not separate scenes. Keep every person, animal and vehicle naturally "
+            "posed, anatomically and mechanically plausible, correctly scaled and "
+            "subordinate to the road, water, forest and mountains. People may appear "
+            "only as small incidental figures, never portraits or crowds. Vehicles "
+            "must fit the road, season and weather; bicycles and motorcycles only "
+            "in suitable conditions. Wildlife must be native-looking and seasonally "
+            "appropriate. A cabin or café must be modest and isolated, never a "
+            "village or commercial complex. Use no more than two accent categories "
+            "in one image; do not multiply objects within a category. Avoid visual "
+            "clutter, traffic, parking lots, crowds, extra roads, fences and signs. "
         )
 
     rules += (
