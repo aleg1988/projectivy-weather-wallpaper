@@ -10,7 +10,7 @@ import random
 import sys
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -649,11 +649,87 @@ def load_env(path):
     return env
 
 
+
+def orthodox_easter_date(year):
+    """Return Orthodox Easter as a Gregorian date."""
+    a = year % 4
+    b = year % 7
+    c = year % 19
+    d = (19 * c + 15) % 30
+    e = (2 * a + 4 * b - d + 34) % 7
+    julian_month = (d + e + 114) // 31
+    julian_day = (d + e + 114) % 31 + 1
+    julian_date = date(year, julian_month, julian_day)
+    gregorian_offset = year // 100 - year // 400 - 2
+    return julian_date + timedelta(days=gregorian_offset)
+
+
+def holiday_description(now):
+    """Return restrained Ukrainian and widely observed seasonal holiday styling."""
+    current = now.date()
+    events = []
+
+    for year in (current.year - 1, current.year, current.year + 1):
+        easter = orthodox_easter_date(year)
+        vyshyvanka = date(year, 5, 1)
+        # The third Thursday of May.
+        vyshyvanka += timedelta(days=(3 - vyshyvanka.weekday()) % 7 + 14)
+        may_first = date(year, 5, 1)
+        first_sunday_offset = (6 - may_first.weekday()) % 7
+        mothers_day = may_first + timedelta(days=first_sunday_offset + 7)
+        fixed = [
+            (date(year, 1, 1), "New Year", "evergreen branches, a few tasteful warm festive lights and small celebratory details"),
+            (date(year, 1, 6), "Ukrainian Christmas season / Epiphany", "subtle Ukrainian winter festive details, evergreen branches and a traditional star-shaped ornament"),
+            (date(year, 2, 14), "Valentine's Day", "a restrained touch of warm red accents and a few heart-shaped natural decorations, never a romantic greeting-card scene"),
+            (date(year, 3, 8), "early spring celebration", "early spring flowers and delicate fresh decorative details, understated and natural"),
+            (date(year, 6, 28), "Constitution Day of Ukraine", "subtle blue-and-yellow Ukrainian color accents in a small ribbon or floral arrangement, with no text or political banners"),
+            (date(year, 8, 23), "Ukrainian Flag Day", "a small tasteful blue-and-yellow ribbon or fabric accent moving naturally in the breeze, no lettering"),
+            (date(year, 8, 24), "Ukraine's Independence Day", "subtle blue-and-yellow festive accents and a few seasonal flowers, dignified and understated, no text or banners"),
+            (date(year, 10, 31), "Halloween", "a few small carved pumpkins or warm lanterns tucked naturally near a cabin or woodland edge, atmospheric rather than frightening"),
+            (date(year, 12, 6), "St Nicholas Day", "a small traditional winter seasonal detail, a few evergreen branches and a modest warm lantern"),
+            (date(year, 12, 25), "Christmas", "tasteful evergreen garlands, a few warm lights and a small traditional star ornament, cozy but not crowded"),
+        ]
+        events.extend((day, name, motif) for day, name, motif in fixed)
+        events.extend([
+            (easter - timedelta(days=7), "Orthodox Palm Sunday", "fresh willow branches and early spring greenery arranged naturally"),
+            (easter - timedelta(days=2), "Orthodox Good Friday", "quiet, restrained spring atmosphere with simple willow branches and flowers; no dramatic religious imagery"),
+            (easter, "Orthodox Easter", "tasteful decorated pysanky eggs, spring flowers and willow branches arranged as small natural details"),
+            (vyshyvanka, "Vyshyvanka Day", "a small traditional Ukrainian embroidered textile detail with authentic restrained ornament, no text"),
+            (mothers_day, "Mother's Day", "a modest arrangement of seasonal flowers and soft spring colors"),
+        ])
+
+    candidates = []
+    for day, name, motif in events:
+        delta = (current - day).days
+        if -7 <= delta <= -1:
+            phase, rank, wording = "pre-holiday", 1, "PRE-HOLIDAY ATMOSPHERE: preparations are just beginning; introduce only a few subtle decorations and signs of anticipation"
+        elif 0 <= delta <= 2:
+            phase, rank, wording = "holiday", 0, "HOLIDAY ATMOSPHERE: the celebration is present today; use tasteful, clearly recognizable seasonal details"
+        elif 3 <= delta <= 5:
+            phase, rank, wording = "post-holiday", 2, "AFTER-HOLIDAY ATMOSPHERE: let a few decorations remain naturally, slightly subdued, as the landscape gently returns to its ordinary seasonal character"
+        else:
+            continue
+        candidates.append((rank, abs(delta), day, name, motif, wording, phase))
+
+    if not candidates:
+        return ""
+    _, _, day, name, motif, wording, phase = min(candidates)
+    return (
+        f"{name} ({phase}, event date {day.isoformat()}). {wording}. "
+        f"Visual motif: {motif}. Keep the holiday treatment integrated into the existing "
+        "road, lake or river, forest and mountain landscape; preserve the actual weather, "
+        "season and time of day. Decorations must be sparse, believable and secondary. "
+        "No text, lettering, logos, greeting-card layout, collage, oversized ornaments "
+        "or artificial snow unless the weather confirms snowfall."
+    )
+
+
 def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
     season_key = season_name(now.month)
     season = SEASONS[now.month]
     time_text = time_description(now, daily, weather, latitude, longitude)
     weather_text = describe_weather(now, weather)
+    holiday_text = holiday_description(now)
     temp = _number(weather, "temperature_2m")
     snow_depth = _number(weather, "snow_depth") or 0
     snowfall = _number(weather, "snowfall") or 0
@@ -768,6 +844,9 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             "add a village, extra roads, fences, signs or other buildings. "
         )
 
+    if holiday_text:
+        rules += " " + holiday_text + " "
+
     rules += (
         " Match the measured weather: " + weather_text
         + ". Let weather change only the sky, cloud structure, visibility, "
@@ -798,6 +877,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
     return (
         STYLE + "\n\nLANDSCAPE: " + scene + ".\n"
         + "SEASON: " + season + ".\n"
+        + ("HOLIDAY CONTEXT: " + holiday_text + "\n" if holiday_text else "")
         + "TIME AND LIGHT: " + time_text + ".\n"
         + night_rules
         + "CURRENT WEATHER: " + weather_text + ".\n"
