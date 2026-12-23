@@ -879,7 +879,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
         rules += (
             " SCENE ACCENTS: " + "; ".join(selected_accents) + ". "
             "These are small secondary details in the same continuous landscape, "
-            "not separate scenes. Keep every person, animal and vehicle naturally "
+            "not separate scenes. This specific scene-accent instruction permits small incidental people and overrides any earlier generic exclusion of people. Keep every person, animal and vehicle naturally "
             "posed, anatomically and mechanically plausible, correctly scaled and "
             "subordinate to the road, water, forest and mountains. People may appear "
             "only as small incidental figures, never portraits or crowds. Vehicles "
