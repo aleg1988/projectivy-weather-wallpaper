@@ -3,7 +3,7 @@ Description=Check iPhone GPS weather every 5 minutes
 
 [Timer]
 OnBootSec=3min
-OnUnitActiveSec=5min
+OnUnitInactiveSec=5min
 Persistent=true
 Unit=iphone-weather-monitor.service
 
