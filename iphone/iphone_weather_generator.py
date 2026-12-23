@@ -143,8 +143,9 @@ def main():
     print("Scene:", scene)
     print("Weather:", gen.describe_weather(now, weather))
     print("Image size:", f"{args.width}x{args.height}")
+    print("Prompt characters:", len(prompt))
+    print("\nPROMPT SENT TO CLOUDFLARE AI:\n" + prompt)
     if args.dry_run:
-        print("\nPROMPT:\n" + prompt)
         return
 
     env = gen.load_env(args.env)
