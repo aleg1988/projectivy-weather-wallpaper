@@ -886,7 +886,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             "leaf fall appropriate to the month. No summer greenery or spring blossoms."
         )
 
-    # Select zero, one or two small scene accents. The main landscape always
+    # Select up to three small scene accents. The main landscape always
     # remains dominant; accents are independently selected and may be combined.
     wildlife = {
         "winter": [
@@ -952,8 +952,11 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
         "people": people,
         "transport": transport
     }
-    accent_count = random.choices([0, 1, 2], weights=[15, 65, 20], k=1)[0]
+    accent_count = random.choices([0, 1, 2, 3], weights=[15, 35, 40, 10], k=1)[0]
     selected_categories = random.sample(list(accent_pools), k=accent_count)
+    if "people" in selected_categories and "transport" in selected_categories:
+        # Leave bicycles to the transport category when both are selected.
+        accent_pools["people"] = [p for p in people if "cyclist" not in p]
     selected_accents = []
     for category in selected_categories:
         options = accent_pools[category]
@@ -974,8 +977,8 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             "must fit the road, season and weather; bicycles and motorcycles only "
             "in suitable conditions. Wildlife must be native-looking and seasonally "
             "appropriate. A cabin or café must be modest and isolated, never a "
-            "village or commercial complex. Use no more than two accent categories "
-            "in one image; do not multiply objects within a category. Avoid visual "
+            "village or commercial complex. Include only the listed accents. Space "
+            "them naturally across the scene, leaving the foreground open. Avoid visual "
             "clutter, traffic, parking lots, crowds, extra roads, fences and signs. "
         )
 
