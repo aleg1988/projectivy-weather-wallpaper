@@ -694,6 +694,8 @@ def holiday_description(now):
             (easter - timedelta(days=7), "Orthodox Palm Sunday", "fresh willow branches and early spring greenery arranged naturally"),
             (easter - timedelta(days=2), "Orthodox Good Friday", "quiet, restrained spring atmosphere with simple willow branches and flowers; no dramatic religious imagery"),
             (easter, "Orthodox Easter", "tasteful decorated pysanky eggs, spring flowers and willow branches arranged as small natural details"),
+            (easter + timedelta(days=39), "Orthodox Ascension", "a calm late-spring landscape with fresh greenery and a restrained traditional festive detail, without staged religious scenes"),
+            (easter + timedelta(days=49), "Orthodox Pentecost / Trinity", "lush late-spring greenery, birch branches and fresh seasonal flowers arranged as subtle traditional decorations, without staged religious scenes"),
             (vyshyvanka, "Vyshyvanka Day", "a small traditional Ukrainian embroidered textile detail with authentic restrained ornament, no text"),
             (mothers_day, "Mother's Day", "a modest arrangement of seasonal flowers and soft spring colors"),
         ])
