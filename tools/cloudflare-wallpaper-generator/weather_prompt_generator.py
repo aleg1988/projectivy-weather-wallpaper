@@ -121,7 +121,7 @@ STYLE = (
     "cloud formations and nuanced cinematic natural light. Richly detailed but "
     "calm enough for a television wallpaper. Edge-to-edge image. Absolutely no "
     "photography, no photorealism, no 3D, no CGI, no vector-flat look, no primitive "
-    "geometric shapes, no minimalism, no text, no lettering, no logos, no people, "
+    "geometric shapes, no minimalism, no text, no lettering, no logos, "
     "no dominant buildings, no frame, no border, no poster and no vignette."
 )
 
@@ -875,11 +875,12 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             selected_accents.append(random.choice(mammal_options))
         else:
             selected_accents.append(random.choice(options))
+    print("Scene accents: " + ("; ".join(selected_accents) if selected_accents else "none"))
     if selected_accents:
         rules += (
             " SCENE ACCENTS: " + "; ".join(selected_accents) + ". "
             "These are small secondary details in the same continuous landscape, "
-            "not separate scenes. This specific scene-accent instruction permits small incidental people and overrides any earlier generic exclusion of people. Keep every person, animal and vehicle naturally "
+            "not separate scenes. Keep every person, animal and vehicle naturally "
             "posed, anatomically and mechanically plausible, correctly scaled and "
             "subordinate to the road, water, forest and mountains. People may appear "
             "only as small incidental figures, never portraits or crowds. Vehicles "
