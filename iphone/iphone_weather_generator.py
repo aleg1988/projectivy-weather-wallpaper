@@ -95,6 +95,9 @@ def publish(image_bytes, outdir, timestamp):
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temp_name, target)
+        # mkstemp creates files with mode 0600; make the published image
+        # readable by the nginx worker even when the user's umask is 077.
+        target.chmod(0o644)
     except Exception:
         try:
             os.unlink(temp_name)
