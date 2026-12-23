@@ -84,33 +84,33 @@ SUMMIT_SNOW = {
 LANDSCAPES = {
     "winter": [
         "a winding asphalt road following the shore of a cold mountain lake, dark evergreen forest, bare birches and layered snow-dusted peaks",
-        "a narrow road curving beside a partly frozen river through a rugged mountain valley, conifers and leafless trees",
+        "a narrow road curving beside a narrow river through a rugged mountain valley, conifers and leafless trees",
         "a quiet mountain reservoir beside a winding road, rocky banks, dark pines and distant layered ridgelines",
-        "a road crossing a forested mountain valley beside a broad winter river, with bare branches and rugged peaks",
-        "a scenic road along a secluded alpine lake, ice gathering naturally at sheltered edges, dark evergreen slopes and rocky mountains",
+        "a road crossing a forested mountain valley beside a slender winter river, with bare branches and rugged peaks",
+        "a scenic road along a secluded alpine lake, grassy banks and boulders, dark evergreen slopes and rocky mountains",
         "a winding road above a river gorge, detailed rock faces, winter woodland and distant mountain silhouettes",
         "a mountain pass road descending toward a cold lake, layered cliffs, spruce forests and bare deciduous trees",
-        "a quiet road beside a broad mountain river, frosted grasses, exposed stones, conifers and distant snowy summits"
+        "a quiet road beside a narrow mountain river, frosted grasses, exposed stones, conifers and distant snowy summits"
     ],
     "spring": [
         "a winding road beside a clear mountain lake, budding trees, fresh grass and layered rocky peaks",
         "a narrow road following a lively river through a spring mountain valley, young leaves and flowering banks",
         "a scenic road curving along a lake reflecting fresh green slopes and distant mountains",
         "a forest road beside a stream and small waterfall, mossy rocks, ferns and newly unfurling leaves",
-        "a road crossing a lush valley beside a broad river, blossoming trees and layered mountain ridges",
+        "a road crossing a lush valley beside a narrow river, blossoming trees and layered mountain ridges",
         "a quiet road along a mountain reservoir, fresh woodland, flowering shrubs and rocky slopes",
         "a winding hillside road overlooking a river bend, spring meadows, young trees and distant peaks",
         "a road through a flowering mountain gorge beside clear flowing water, detailed cliffs and fresh vegetation"
     ],
     "summer": [
         "a sweeping mountain road winding beside a blue alpine lake, dense green forests and distant layered peaks",
-        "a scenic asphalt road following a broad river through a lush mountain valley, detailed banks and forested slopes",
+        "a scenic asphalt road following a narrow river through a lush mountain valley, detailed banks and forested slopes",
         "a quiet road curving around a lake reflecting mature woodland, rocky cliffs and dramatic distant mountains",
         "a winding road above a clear river gorge, rich summer foliage, textured rock faces and layered peaks",
         "a road along a secluded mountain reservoir, deep green conifers, sunlit grasses and rugged ridgelines",
         "a forest road crossing a stream on a small stone bridge, mossy rocks, dense foliage and distant mountains",
-        "a highland road beside a winding river, summer meadows, scattered trees and expansive mountain scenery",
-        "a dramatic coastal mountain road beside a deep blue bay, rugged cliffs, textured water and distant headlands"
+        "a highland road beside a gently bending river, summer meadows, scattered trees and expansive mountain scenery",
+        "a high mountain road above a small blue lake framed by cliffs, meadow grasses and distant ridges"
     ],
     "autumn": [
         "a winding mountain road beside a lake reflecting golden birches, copper foliage and distant layered peaks",
@@ -119,7 +119,7 @@ LANDSCAPES = {
         "a road above a river gorge, copper foliage, exposed rock faces and layered autumn mountain ridges",
         "a winding road beside a mountain reservoir, golden trees, dark conifers and muted rocky slopes",
         "a forest road beside a clear stream, mossy rocks, fallen leaves and distant mountain silhouettes",
-        "a hillside road overlooking a broad river bend, amber meadows, autumn woodland and distant peaks",
+        "a hillside road overlooking a narrow river bend, amber meadows, autumn woodland and distant peaks",
         "a road through an autumn mountain pass beside a flowing river, richly textured cliffs and golden trees"
     ]
 }
@@ -133,9 +133,9 @@ STYLE = (
     "visible fine texture and deliberate light-and-shadow design. The image must "
     "feel illustrated and art-directed, not like a photograph. Build a coherent "
     "panoramic composition with a winding road in the foreground or middle ground, "
-    "a substantial river or lake beside it, and a clearly visible mountain range "
+    "a short stretch of river or a small lake in the middle distance, and a clearly visible mountain range "
     "in the distance. Give the road believable bends, shoulders and textured "
-    "asphalt; give the water readable reflections, ripples, shoreline detail and "
+    "asphalt; give the water distinct banks, weather-appropriate texture and "
     "seasonally correct ice when conditions justify it; give the mountains complex "
     "rock faces, overlapping ridges and carefully shaded slopes. Use distinct "
     "foreground, middle ground and distant background, atmospheric depth, expressive "
@@ -679,7 +679,7 @@ def describe_weather(now, w):
         )
         parts.append(
             f"{intensity} rain, wet rocks and paths, reflective puddles "
-            "and visible ripples on water"
+            "and visible raindrop rings on open water"
         )
     elif probability is not None and probability >= 65:
         parts.append(
@@ -811,7 +811,43 @@ def holiday_description(now):
     )
 
 
+def water_description(weather, flowing):
+    """Describe the single visible water surface without expanding its footprint."""
+    temp = _number(weather, "temperature_2m")
+    wind = _number(weather, "wind_speed_10m")
+    freezing = int(weather.get("consecutive_freezing_hours") or 0)
+    recent = int(weather.get("max_freezing_streak_7d") or 0)
+    warm = int(weather.get("consecutive_warm_hours") or 0)
+    if temp is not None and temp <= -3 and freezing >= 120:
+        state = ("Show clearly frozen margins with fine cracks and a narrow flowing channel."
+                 if flowing else "Show matte ice with fine cracks covering most of the lake.")
+    elif temp is not None and temp <= -3 and freezing >= 72:
+        state = "Show a visible thin ice shelf at sheltered banks, leaving the center open."
+    elif recent >= 72 and temp is not None and temp <= 0 and not warm:
+        state = "Keep visible remnants of shore ice from the recent sustained freeze."
+    elif recent >= 72 and (warm >= 6 or (temp is not None and temp > 0)):
+        state = "Show retreating broken ice at the banks and open meltwater between the fragments."
+    else:
+        state = "Keep the water liquid, with no established ice."
+    if wind is None:
+        texture = "Match the surface texture to local conditions."
+    elif wind < 5:
+        texture = "Keep sheltered water calm with soft reflections."
+    elif wind < 15:
+        texture = "Show fine wind ripples breaking up reflections."
+    elif wind < 30:
+        texture = "Show distinct wind-driven ripples and broken reflections."
+    else:
+        texture = "Show short choppy wavelets, scaled to the small body of water."
+    return state + " On exposed liquid water only: " + texture + " Keep solid ice still."
+
+
 def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
+    flowing = not any(word in scene.lower() for word in ("lake", "reservoir"))
+    framing = (
+        "Show a short narrow reach with both banks visible and at most one gentle bend. No looping meanders. "
+        if flowing else "Show a compact lake framed by land with a clearly visible opposite shore. "
+    )
     season_key = season_name(now.month)
     season = SEASONS[now.month]
     time_text = time_description(now, daily, weather, latitude, longitude)
@@ -836,39 +872,6 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             rules += "Show falling snow without established ground cover. "
         else:
             rules += "Snow-free winter valley with dormant grass and bare roads and banks. "
-        freezing_streak = int(weather.get("consecutive_freezing_hours", 0) or 0)
-        freezing_week = int(weather.get("max_freezing_streak_7d", 0) or 0)
-        warm_streak = int(weather.get("consecutive_warm_hours", 0) or 0)
-        if temp is not None and temp <= -3 and freezing_streak >= 120:
-            rules += (
-                "WATER FREEZE: sustained freezing weather for at least five days; "
-                "show the sheltered lake mostly frozen with detailed ice patterns, "
-                "subtle cracks and frost near the banks. Keep a flowing river "
-                "partly open where current would prevent uniform ice. "
-            )
-        elif temp is not None and temp <= -3 and freezing_streak >= 72:
-            rules += (
-                "EARLY WATER FREEZE: sustained freezing weather for at least three "
-                "days; show ice forming along sheltered lake edges and coves, while "
-                "the central water remains dark and partly open. Do not depict a "
-                "solid frozen river. "
-            )
-        elif freezing_week >= 72 and (warm_streak >= 6 or (temp is not None and temp > 0)):
-            rules += (
-                "THAW: recent sustained freezing is now easing; show broken and "
-                "retreating ice near the shore, irregular open-water patches and "
-                "subtle meltwater. Do not show a uniformly frozen lake. "
-            )
-        else:
-            rules += (
-                "OPEN WATER: no sustained freeze is established; keep lakes and "
-                "rivers visibly liquid, with realistic reflections and ripples. "
-                "Cold air alone must not freeze the whole water body. "
-            )
-        if temp is not None and temp > 0:
-            rules += "Above freezing: no new ice formation; retain liquid water except for remnants during a documented thaw. "
-        elif temp is not None and temp <= 0:
-            rules += "Sub-zero air: frost may form on shaded banks and rocks; lake ice depends on the sustained-freeze rules above. "
     elif season_key == "spring":
         rules = (
             "SPRING: budding branches, young leaves, emerging grass and gradual "
@@ -899,13 +902,11 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             "a pair of roe deer grazing near the treeline",
             "a red fox at the far woodland edge",
             "a brown hare among young grasses beside the road",
-            "a few ordinary ducks near the quiet shoreline"
         ],
         "summer": [
             "a pair of deer partly visible in a distant forest clearing",
             "a red fox at the woodland edge",
             "a squirrel on a nearby tree trunk",
-            "a few ducks moving across the lake near the far bank"
         ],
         "autumn": [
             "a small group of roe deer among distant amber woodland",
@@ -916,7 +917,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
     }
     shelters = [
         "one modest wooden forest cabin tucked naturally among trees",
-        "one small lakeside cottage set back from the shore",
+        "one small cottage set back from the shore",
         "one tiny rural roadside café integrated discreetly into the landscape"
     ]
     people = [
@@ -946,6 +947,13 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
     )
     if low_light:
         people = people[:1]
+    if (season_key != "winter" and not low_light and temp is not None and temp >= 5
+            and wind_speed < 20 and weather.get("wind_speed_10m") is not None
+            and dry_conditions and not snowfall and not snow_depth
+            and int(weather.get("max_freezing_streak_7d") or 0) < 72
+            and int(weather.get("weather_code") or 0) < 45
+            and not any(word in scene for word in ("gorge", "waterfall", "stream", "lively", "pass"))):
+        wildlife[season_key].append("two tiny ducks on quiet open water by the far bank, with subtle wakes")
     accent_pools = {
         "wildlife": wildlife[season_key],
         "shelter": shelters,
@@ -1017,6 +1025,12 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
         )
     return (
         STYLE + "\n\nLANDSCAPE: " + scene + ".\n"
+        + "COMPOSITION RULES: Frame the road, wooded land and mountain ridges as the main subjects. "
+        "Keep the foreground on land. Show one small, clearly visible water feature off-center in "
+        "the middle distance, about 10-15% of the entire image including ice, at most one fifth. "
+        + framing + "Keep surface details "
+        "legible within this small area.\n"
+        + "WATER SURFACE: " + water_description(weather, flowing) + "\n"
         + "SEASON: " + season + ".\n"
         + "HIGH SUMMITS: " + SUMMIT_SNOW[now.month]
         + " Keep this alpine snow separate from the road, forest, banks and valley floor, "
@@ -1026,12 +1040,6 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
         + night_rules
         + "CURRENT WEATHER: " + weather_text + ".\n"
         + "STRICT SEASONAL AND WEATHER RULES: " + rules + "\n"
-        + "COMPOSITION RULES: Keep all three signature elements clearly readable "
-        "in every image: a winding road, a substantial river or lake, and distant "
-        "mountains. They must belong to one continuous landscape, not separate "
-        "collage panels. Let the road lead the eye through the scene toward the "
-        "water and mountain range. Water must visibly respond to the actual season "
-        "and recent temperature history, following the freeze and thaw rules. "
         + "Create one coherent, richly detailed landscape. Integrate the actual "
         "time of day, season and combined weather conditions naturally into the "
         "entire environment."
