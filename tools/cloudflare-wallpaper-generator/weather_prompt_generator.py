@@ -805,7 +805,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
     wildlife = {
         "winter": [
             "A small group of roe deer standing naturally at the distant forest edge",
-            "A red fox moving quietly along the snowy or frosty woodland margin",
+            "A red fox moving quietly along the natural woodland margin",
             "A brown hare partly concealed among dormant winter grasses",
             "A few small winter birds perched naturally on bare branches"
         ],
