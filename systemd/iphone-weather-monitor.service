@@ -1,0 +1,11 @@
+[Unit]
+Description=Independent iPhone GPS weather wallpaper monitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu
+ExecStart=/usr/bin/python3 /home/ubuntu/iphone_weather_monitor.py
+TimeoutStartSec=360
