@@ -88,9 +88,11 @@ def make_snapshot(weather):
                 return label
         return labels[-1]
 
-    if code in (65, 67, 82, 75, 86):
+    if code in (95, 96, 99):
+        precipitation_intensity = "storm"
+    elif code in (65, 67, 82, 75, 86):
         precipitation_intensity = "heavy"
-    elif code in (53, 63, 73, 81, 96):
+    elif code in (53, 63, 73, 81):
         precipitation_intensity = "moderate"
     elif precipitation != "none":
         precipitation_intensity = "light"
