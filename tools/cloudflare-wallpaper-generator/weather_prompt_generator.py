@@ -828,15 +828,40 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None):
             "A small flock of seasonal birds resting near the water"
         ]
     }
-    # Choose one optional environmental accent per image. Keeping wildlife
-    # and the cabin mutually exclusive avoids clutter while preserving variety.
+    # Choose one optional environmental accent per image. Wildlife selection
+    # is seasonally appropriate and lightly influenced by the time of day:
+    # crepuscular mammals are more likely in dim light, while birds are more
+    # likely in daylight. The cabin remains mutually exclusive with wildlife.
     if random.random() < 0.65:
+        options = wildlife[season_key]
+        low_light = any(
+            marker in time_text.lower()
+            for marker in ("dawn", "sunrise", "sunset", "twilight", "dusk", "night")
+        )
+        if season_key == "winter":
+            weights = [3, 2, 3, 2]
+            if low_light:
+                weights = [3, 5, 3, 1]
+        elif season_key == "spring":
+            weights = [3, 2, 2, 3]
+            if low_light:
+                weights = [3, 4, 2, 1]
+        elif season_key == "summer":
+            weights = [2, 2, 3, 3]
+            if low_light:
+                weights = [3, 4, 2, 1]
+        else:
+            weights = [3, 2, 3, 2]
+            if low_light:
+                weights = [3, 4, 3, 1]
+        animal_detail = random.choices(options, weights=weights, k=1)[0]
         rules += (
-            " WILDLIFE DETAIL: " + random.choice(wildlife[season_key]) + ". "
+            " WILDLIFE DETAIL: " + animal_detail + ". "
             "Keep animals anatomically natural, correctly scaled and integrated "
-            "into the environment; they are incidental distant details, not "
-            "portraits or the main subject. Do not add people, pets, exotic "
-            "species or multiple unrelated animal groups. "
+            "into the environment; they are subtle incidental details, not "
+            "portraits or the main subject. Keep them at a believable distance "
+            "and scale. Do not add people, pets, exotic species or multiple "
+            "unrelated animal groups. "
         )
     else:
         rules += (
