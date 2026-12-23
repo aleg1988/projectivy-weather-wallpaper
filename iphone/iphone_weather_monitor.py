@@ -18,6 +18,7 @@ STATE = HOME / "iphone_weather_monitor_state.json"
 LOCATION_FILE = HOME / "iphone_weather_location.json"
 GENERATOR = HOME / "iphone_weather_prompt_generator.py"
 LOCATION_CHANGE_KM = 2.0
+WALLPAPERS = Path("/var/www/html/iphone-wallpapers")
 
 
 def load_location():
@@ -34,6 +35,23 @@ def load_location():
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise RuntimeError("iPhone GPS coordinates are outside valid ranges.")
     return lat, lon, "auto", label
+
+
+MAX_IMAGE_AGE_SECONDS = 2 * 60 * 60
+
+
+def refresh_reason(now):
+    """Use the published image, including manual updates, in the location's zone."""
+    try:
+        published = (WALLPAPERS / "latest.jpg").stat().st_mtime
+    except FileNotFoundError:
+        return "missing latest.jpg"
+    previous = datetime.fromtimestamp(published, now.tzinfo)
+    if previous.date() != now.date() and gen.holiday_description(previous) != gen.holiday_description(now):
+        return "holiday period changed"
+    if now.timestamp() - published >= MAX_IMAGE_AGE_SECONDS:
+        return "wallpaper is at least 2 hours old"
+    return None
 
 
 def weather_category(code):
@@ -205,7 +223,8 @@ def main():
 
     state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
     baseline = state.get("baseline")
-    if not baseline:
+    due = refresh_reason(now)
+    if not baseline and not (due or args.force):
         print("No baseline exists. The first normal run will save it without generating.")
         if not args.dry_run:
             save_state({
@@ -218,7 +237,8 @@ def main():
             print("iPhone baseline saved. No image generated.")
         return
 
-    previous_period = state.get("period")
+    baseline = baseline or current
+    previous_period = state.get("period", period)
     weather_reason = significant_change(baseline, current)
     time_changed = previous_period != period
     old_lat = state.get("latitude")
@@ -240,11 +260,13 @@ def main():
     else:
         reason = None
 
+    if due:
+        reason = due
     if args.force:
         reason = "forced iPhone wallpaper refresh"
 
     if not reason:
-        print("No significant weather, location or solar-phase change. No image generated.")
+        print("No significant change. Wallpaper is under 2 hours old.")
         return
 
     print("Significant change:", reason)
