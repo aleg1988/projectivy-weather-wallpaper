@@ -57,12 +57,12 @@ def load_location():
 
 def make_iphone_prompt(now, weather, daily, scene):
     base = gen.make_prompt(now, weather, daily, scene)
-    marker = "\\n\\nLANDSCAPE:"
+    marker = "\n\nLANDSCAPE:"
     if marker not in base:
         raise RuntimeError("Unexpected base prompt format; refusing to generate.")
     _, weather_context = base.split(marker, 1)
     portrait_rules = (
-        "\\n\\nIPHONE PORTRAIT COMPOSITION: Compose specifically for a tall "
+        "\n\nIPHONE PORTRAIT COMPOSITION: Compose specifically for a tall "
         "vertical 9:19.5 screen, not a cropped landscape image. The road enters "
         "from the lower edge or lower foreground and makes a natural, readable "
         "curve through the lower-middle of the image, guiding the eye toward the "
@@ -142,13 +142,13 @@ def main():
     print("Weather:", gen.describe_weather(now, weather))
     print("Image size:", f"{args.width}x{args.height}")
     if args.dry_run:
-        print("\\nPROMPT:\\n" + prompt)
+        print("\nPROMPT:\n" + prompt)
         return
 
     env = gen.load_env(args.env)
     image_bytes = gen.generate(prompt, env, args.width, args.height, args.timeout)
     saved = publish(image_bytes, outdir, now)
-    print("\\nSaved:", saved)
+    print("\nSaved:", saved)
     print("Published:", outdir / "latest.jpg")
     print("Image bytes:", len(image_bytes))
 
