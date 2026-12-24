@@ -13,9 +13,12 @@ import iphone_weather_prompt_generator as phone
 
 def check():
     random.seed(3456)
-    assert len(tv.BY_SCENE) == len(tv.PLACES) == 40
-    assert [sum(tag in row[1] for row in tv.PLACES.values()) for tag in "mrb"] == [28, 24, 18]
-    assert sum(row[2] != "-" for row in tv.PLACES.values()) == 26
+    assert len(tv.BY_SCENE) == len(tv.PLACES) == 43
+    assert [sum(tag in row[1] for row in tv.PLACES.values()) for tag in "mrb"] == [29, 25, 18]
+    assert sum(row[2] != "-" for row in tv.PLACES.values()) == 28
+    assert tv.PLACES["sequoia_road"][:3] == ("forest", "mr", "f")
+    assert tv.PLACES["sequoia_valley"][:3] == ("forest", "", "f")
+    assert tv.PLACES["sequoia_trail"][:3] == ("forest", "", "-")
     with TemporaryDirectory() as folder:
         path = Path(folder) / "history.json"
         for bad in ("{", "null", '["old description",{},2]'):
@@ -44,6 +47,11 @@ def check():
                             prompt = make(now, w, {}, scene, 50, 36)
                         count += 1
                         assert scene in prompt
+                        if key == "sequoia_valley":
+                            assert "straight weathered plank footbridge" in prompt
+                            assert "low flat timber deck" in prompt
+                        if key.startswith("sequoia_"):
+                            assert "Evergreen crowns" in prompt
                         assert ("HIGH SUMMITS:" in prompt) == ("m" in flags)
                         assert ("WATER SURFACE:" in prompt) == (surface != "-")
                         assert ("IPHONE PORTRAIT" in prompt) == (make is phone.make_iphone_prompt)
@@ -143,8 +151,8 @@ def check_activity():
             with redirect_stdout(StringIO()):
                 base = make(start, w, {}, scene, 50, 36, base_frame=True)
             assert "SMALL ACCENTS: no people, animals or vehicles" in base
-    assert {"train", "cyclist", "motorcyclist", "angler", "fox", "ducks", "gull", "walker"} <= seen
-    print("Activity checks passed for all 40 settings and 168 hours each")
+    assert {"train", "cyclist", "motorcyclist", "angler", "fox", "ducks", "gull", "walker", "hiker", "mule"} <= seen
+    print(f"Activity checks passed for all {len(tv.PLACES)} settings and 168 hours each")
 
 
 def check_generation():
