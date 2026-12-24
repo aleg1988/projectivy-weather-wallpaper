@@ -6,22 +6,25 @@ import shutil
 import tempfile
 from urllib.request import urlopen
 
-BASE = "https://raw.githubusercontent.com/aleg1988/projectivy-weather-wallpaper/7164dad19600d9b752f893dedd8ff332774b739a/"
+BASE = "https://raw.githubusercontent.com/aleg1988/projectivy-weather-wallpaper/019d21a68d03bc9f122282cec89366752fa1a5f6/"
 FILES = {'weather_prompt_generator.py': ('5f45f40c4b4d3a3f1f651b929d33b92cec561c3bbac429a88d27a312575679cc',
                                  'c570b8b7864505b38a0b5a2ffe925ded614aef25e8570d0e6db862eeeb4f22f4',
                                  '16a85122935dbb8e10f942dcbd473c5fa5a3a16905623f58939d27527c1d9250',
                                  '44955f19f313f36b5fbf4b64b12cf4a6e5cb789b37fdd795934923057adc7d1d',
                                  'c788dd914a8c87a8d71d8e642aa7aee7e51e40d6b180d35ffead3abf137d700b',
                                  'cc01467a7f483ac2423bbb970aa9653ef4fa053c5df3e2334d5d6c1284534fc0',
-                                 '718e151115bfe8c228d2eab1c2b7136769cd6ebd35181dd3ca3f007cf9f59a86'),
+                                 '718e151115bfe8c228d2eab1c2b7136769cd6ebd35181dd3ca3f007cf9f59a86',
+                                  'a1460a7aa6675d7e424d9e22160d1e5e5475ef149b60d07d3fac296ae0b8beac'),
  'iphone_weather_prompt_generator.py': ('dc1f0a7c3ed197a6bd4cb48774e4d748fc9e77729a5e67a011ced804dec1dbcd',
                                         '98bee22051667fd94b55c6d630530767e0969a790f46716f05409309ff160e85',
                                         '1d5e5bbc493c48fda13c04f41a1590b29eb083c7628c7d90ba58b9493e518e35',
                                         '51969314271838cfc467f71093d9079972cacd6c3e481c9554a56308094c0edd'),
  'weather_monitor.py': ('0f162791457d8716d00353b3d39479d2fe3f3db8df3de49f1988aa5210f4870c',
-                        'c4c04a5f3ed188e801a47bde736e73c24d701970989f454d400685422140c5a9'),
+                        'c4c04a5f3ed188e801a47bde736e73c24d701970989f454d400685422140c5a9',
+                         'df9fe522a99bbcb60a626c4d39d41b84d96174426abb5a57c6b442bbb3159f6a'),
  'iphone_weather_monitor.py': ('aa61fd33c0084e8a022d9d9acbd8467f74a8f8e31ab332558491a459b1855ff2',
-                               'b3098641e20b980cd92dc3d5e64f131a0fb24df1c28cd85959b476590762b4ee')}
+                               'b3098641e20b980cd92dc3d5e64f131a0fb24df1c28cd85959b476590762b4ee',
+                               'c8af4a80c7855613111ea703a119f6358389da17b96f8c7425c25c57c27d5d0d')}
 
 def install(home):
     from PIL import features
