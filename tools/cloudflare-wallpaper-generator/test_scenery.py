@@ -60,5 +60,68 @@ def check():
     print(f"Passed {count} prompts and {len(recent)} scene selections")
 
 
+def check_boundaries():
+    from unittest.mock import patch
+    now = datetime(2026, 12, 24, 12, tzinfo=ZoneInfo("Europe/Kyiv"))
+    w = dict(temperature_2m=18, cloud_cover=0, weather_code=0)
+    fog = dict(w, visibility=800)
+    light = tv.time_description(now, {}, fog, 50, 36)
+    assert "poor visibility" in light and "clear sky" not in tv.describe_weather(now, fog)
+    with patch.object(random, "random", return_value=0):
+        assert not tv.accents("pier", "rb", "l", fog, light, "summer")
+        # Disable shuffling for the cap of two accents.
+        with patch.object(random, "shuffle"):
+            items = tv.accents("pier", "rb", "l", w, "daylight", "summer")
+            assert any("rowing boat" in a for a in items)
+            items = tv.accents("pier", "rb", "l", dict(w, max_freezing_streak_7d=80), "daylight", "summer")
+            assert not any("rowing boat" in a for a in items)
+    ice = dict(temperature_2m=-6, consecutive_freezing_hours=130, wind_speed_10m=3)
+    assert "matte ice" in tv.water_description(ice, False)
+    assert "flowing channel" in tv.water_description(ice, True)
+    assert "reflection" not in tv.landscape_details(now, ice, "astronomical night;", "l", "winter", "m")
+    assert "thin ice shelf" in tv.water_description(dict(ice, consecutive_freezing_hours=72), False)
+
+
+def check_generation():
+    import sys
+    from unittest.mock import patch
+    now = datetime(2026, 12, 24, 1, tzinfo=ZoneInfo("Europe/Kyiv"))
+    result = (now, dict(weather_code=3, temperature_2m=1, cloud_cover=100), {}, "Europe/Kyiv", "01:00")
+    with TemporaryDirectory() as d, patch.object(tv, "fetch_weather", return_value=result), \
+            patch.object(phone, "load_location", return_value=(50, 36, "auto", "test")), \
+            patch.object(tv, "load_env", return_value={}), patch.object(tv, "generate") as generate, \
+            redirect_stdout(StringIO()):
+        for module in (tv, phone):
+            out = Path(d) / module.__name__
+            history = out / "scene_history.json"
+            args = ["test", "--output-dir", str(out)]
+            if module is tv:
+                args += ["--lat", "50", "--lon", "36"]
+            with patch.object(sys, "argv", args + ["--dry-run"]):
+                module.main()
+                assert not history.exists()
+            with patch.object(sys, "argv", args):
+                generate.side_effect = RuntimeError("simulated outage")
+                try:
+                    module.main()
+                except RuntimeError as err:
+                    assert str(err) == "simulated outage"
+                else:
+                    raise AssertionError("Expected generation failure")
+                assert not history.exists()
+                generate.side_effect = None
+                generate.return_value = b"test image"
+                module.main()
+                assert len(tv.recent_places(history)) == 1
+                images = list(out.glob("*weather-*.jpg"))
+                assert len(images) == 1 and images[0].read_bytes() == b"test image"
+                assert images[0].stat().st_mode & 0o777 == 0o644
+                if module is phone:
+                    assert (out / "latest.jpg").resolve() == images[0]
+
+
 if __name__ == "__main__":
     check()
+    check_boundaries()
+    check_generation()
+    print("Weather boundaries, dry runs, outages and successful saves passed")
