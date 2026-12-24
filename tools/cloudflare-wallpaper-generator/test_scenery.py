@@ -266,7 +266,11 @@ def check_throttle():
     assert tv.retry_time(None, "3036", now) == now + timedelta(hours=14)
     assert tv.retry_time("bad", "", now) == now + timedelta(minutes=10)
     env = dict(CLOUDFLARE_API_TOKEN="secret", CLOUDFLARE_ACCOUNT_ID="account-id")
-    for body, code in [(b'{"errors":[{"code":3040,"message":"secret"}]}', "3040"),
+    assert tv.retry_deadline(None, "4006", now)[1] == "local-10m"
+    assert tv.retry_deadline("120", "4006", now)[1] == "header"
+    assert tv.diagnostic_message({}, ()) == "[missing]"
+    for body, code in [(b'{"errors":[{"code":4006,"message":"Daily limit reached. secret account-id https://private.org Bearer sensitive"}]}', "4006"),
+                       (b'{"errors":[{"code":3040,"message":"secret"}]}', "3040"),
                        (b'{"errors":[{"code":3036}]}', "3036"), (b"<html>secret", "unknown")]:
         with TemporaryDirectory() as d, patch.object(tv, "CF_PAUSE", Path(d)/"pause"):
             failure = HTTPError("private", 429, "busy", {"Retry-After":"600"}, BytesIO(body))
@@ -276,6 +280,9 @@ def check_throttle():
                         tv.generate("test", env, width, height, 30)
                     except RuntimeError as exc:
                         assert "secret" not in str(exc)
+                        if code == "4006" and width == 1920:
+                            assert "Daily limit reached." in str(exc) and "retry_source=header" in str(exc)
+                            assert not any(x in str(exc) for x in ("account-id", "private.org", "sensitive"))
                         assert ("code="+code if width == 1920 else "paused until") in str(exc)
                     else:
                         raise AssertionError()
