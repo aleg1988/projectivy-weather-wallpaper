@@ -7,6 +7,7 @@ import base64
 import json
 import os
 import random
+import re
 import sys
 import tempfile
 import urllib.error
@@ -1358,7 +1359,7 @@ def cloudflare_pause():
     return ""
 
 
-def retry_time(value, code, now):
+def retry_deadline(value, code, now):
     if code == "3036":
         until = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     else:
@@ -1369,12 +1370,31 @@ def retry_time(value, code, now):
             retry = now + timedelta(seconds=int(value))
         else:
             retry = parsedate_to_datetime(value).astimezone(timezone.utc)
-        return max(until, retry)
+        return max(until, retry), "utc-reset" if until > retry and code == "3036" else "header"
     except (TypeError, ValueError, OverflowError, OSError):
-        return max(until, now + timedelta(minutes=10))
+        fallback = now + timedelta(minutes=10)
+        return max(until, fallback), "utc-reset" if until > fallback else "local-10m"
 
 
-def cloudflare_error(status, payload, headers):
+def retry_time(value, code, now):
+    return retry_deadline(value, code, now)[0]
+
+
+def diagnostic_message(error, private):
+    message = error.get("message") if isinstance(error, dict) else None
+    if not isinstance(message, str) or not message.strip():
+        return "[missing]"
+    for value in private:
+        if value:
+            message = message.replace(value, "[redacted]")
+    message = " ".join(message.split())
+    message = re.sub(r"(?i)https?://\S+|[\w.+-]+@[\w.-]+", "[redacted]", message)
+    message = re.sub(r"(?i)\b(?:bearer|authorization|api[_-]?key|token|password|prompt)\b.*", "[redacted]", message)
+    message = re.sub(r"[A-Za-z0-9_=-]{24,}", "[redacted]", message)
+    return json.dumps(message[:320])
+
+
+def cloudflare_error(status, payload, headers, private=()):
     # Log only diagnostic fields. Never dump raw response data, request URLs or credentials.
     errors = payload.get("errors") if isinstance(payload, dict) else None
     error = errors[0] if isinstance(errors, list) and errors else payload
@@ -1383,11 +1403,14 @@ def cloudflare_error(status, payload, headers):
         code = "unknown"
     reason = {"3036": "daily allocation exhausted", "3040": "capacity temporarily exceeded"}
     detail = f"Cloudflare HTTP {status} code={code} {reason.get(code, '')}"
+    if code == "4006":
+        detail += "message=" + diagnostic_message(error, private) + " model=" + MODEL.rsplit("/", 1)[-1]
     ray = headers.get("cf-ray", "")
     if ray and ray.replace("-", "").isalnum():
         detail += f" ray={ray[:48]}"
     if status == 429:
-        until = retry_time(headers.get("Retry-After"), code, datetime.now(timezone.utc))
+        until, source = retry_deadline(headers.get("Retry-After"), code, datetime.now(timezone.utc))
+        detail += f" retry_source={source}"
         try:
             with tempfile.NamedTemporaryFile(mode="w", dir=CF_PAUSE.parent, delete=False) as f:
                 f.write(until.isoformat())
@@ -1429,9 +1452,9 @@ def generate(prompt, env, width, height, timeout, reference=None):
                 payload = json.loads(exc.read(65536))
             except (ValueError, OSError):
                 payload = {}
-            raise cloudflare_error(exc.code, payload, exc.headers or {}) from None
+            raise cloudflare_error(exc.code, payload, exc.headers or {}, (token, account, prompt)) from None
     if not payload.get("success"):
-        raise cloudflare_error(200, payload, {})
+        raise cloudflare_error(200, payload, {}, (token, account, prompt))
     encoded = payload.get("result", {}).get("image")
     if not encoded:
         raise RuntimeError("Cloudflare response does not contain result.image")
