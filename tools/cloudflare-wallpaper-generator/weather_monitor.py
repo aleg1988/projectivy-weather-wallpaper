@@ -308,6 +308,10 @@ def main():
         return
 
     print("Significant change:", reason)
+    pause = gen.cloudflare_pause()
+    if pause:
+        print(pause)
+        return
 
     if args.dry_run:
         print("Dry run: generation would start, but no image was generated.")
