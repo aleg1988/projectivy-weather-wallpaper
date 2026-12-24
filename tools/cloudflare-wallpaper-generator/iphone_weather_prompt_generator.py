@@ -52,9 +52,9 @@ def load_location():
     return lat, lon, "auto", label
 
 
-def make_iphone_prompt(now, weather, daily, scene, latitude, longitude):
+def make_iphone_prompt(now, weather, daily, scene, latitude, longitude, *, base_frame=False):
     base = gen.make_prompt(
-        now, weather, daily, scene, latitude=latitude, longitude=longitude, portrait=True
+        now, weather, daily, scene, latitude=latitude, longitude=longitude, portrait=True, base_frame=base_frame
     )
     marker = "\n\nLANDSCAPE:"
     if marker not in base:
@@ -155,7 +155,7 @@ def main():
 
 def render(args, outdir, now, weather, daily, lat, lon, place, forecast_time):
     scene, reference = gen.daily_plan(outdir, now)
-    prompt = make_iphone_prompt(now, weather, daily, scene, lat, lon)
+    prompt = make_iphone_prompt(now, weather, daily, scene, lat, lon, base_frame=reference is None)
 
     print("Device: iPhone portrait")
     prompt = gen.edit_prompt(prompt, reference)
