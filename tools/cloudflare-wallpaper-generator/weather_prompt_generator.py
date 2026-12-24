@@ -961,8 +961,9 @@ def water_description(weather, flowing):
 
 
 def scene_layout(key, flags, surface, portrait):
-    side = random.choice(("left", "right"))
-    view = random.choice(("Eye level behind a textured foreground edge.",
+    rng = random.Random(key)
+    side = rng.choice(("left", "right"))
+    view = rng.choice(("Eye level behind a textured foreground edge.",
                           "Slightly elevated three-quarter view.",
                           "Low viewpoint with an open sightline into depth."))
     frame = ("Stack overlapping planes diagonally around a clear central silhouette."
@@ -1166,7 +1167,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
         + summits
         + ("HOLIDAY CONTEXT: " + holiday_text + "\n" if holiday_text else "")
         + "TIME AND LIGHT: " + time_text + ".\n"
-        + night_rules
+        + (night_rules + "\n" if night_rules else "")
         + "CURRENT WEATHER: " + weather_text + ".\n"
         + "STRICT SEASONAL AND WEATHER RULES: " + rules + "\n"
         + "Create one coherent, richly detailed landscape. Integrate the actual "
@@ -1175,7 +1176,85 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
     )
 
 
-def multipart_body(fields, boundary):
+def daily_state(outdir, now):
+    """One private snapshot per output directory, independent of JPEG pruning."""
+    try:
+        data = json.loads((Path(outdir) / ".daily-scene.json").read_text())
+        if (isinstance(data, dict) and data.get("day") == now.date().isoformat()
+                and isinstance(data.get("key"), str) and data["key"] in PLACES):
+            ref = base64.b64decode(data["reference"], validate=True)
+            if ref.startswith(b"\xff\xd8") and ref.endswith(b"\xff\xd9"):
+                return data["key"], ref
+    except (OSError, KeyError, ValueError, TypeError):
+        pass
+    return None, None
+
+
+def daily_plan(outdir, now):
+    key, ref = daily_state(outdir, now)
+    if key is None:
+        scene = choose_scene(Path(outdir) / "scene_history.json", now.month, record=False)
+    else:
+        scene = PLACES[key][-1]
+    print("Daily scene:", now.date(), BY_SCENE[scene], "reference" if ref else "new")
+    return scene, ref
+
+
+def thumbnail(image):
+    from io import BytesIO
+    from PIL import Image
+    with Image.open(BytesIO(image)) as original:
+        original.thumbnail((496, 496), Image.Resampling.LANCZOS if hasattr(Image, "Resampling") else Image.LANCZOS)
+        result = BytesIO()
+        original.convert("RGB").save(result, "JPEG", quality=92)
+        return result.getvalue()
+
+
+def save_daily(outdir, now, scene, reference):
+    path = Path(outdir) / ".daily-scene.json"
+    data = dict(day=now.date().isoformat(), key=BY_SCENE[scene],
+                reference=base64.b64encode(reference).decode("ascii"))
+    with tempfile.NamedTemporaryFile(dir=outdir, delete=False, mode="w") as stream:
+        tmp = Path(stream.name)
+        try:
+            json.dump(data, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
+    record_scene(Path(outdir) / "scene_history.json", scene)
+
+
+def edit_prompt(prompt, reference):
+    if not reference:
+        return prompt
+    # Lead with the changes so the model can relight even a very dark first frame.
+    cues = [line for line in prompt.splitlines() if line.startswith(
+        ("CURRENT WEATHER:", "TIME AND LIGHT:", "LOCAL GROUND:", "SMALL ACCENTS:"))]
+    return ("Edit image 0. Keep the exact viewpoint, framing, horizon, silhouettes, "
+            "shoreline and permanent structures wherever present. Preserve the drawing style. "
+            "Replace the original lighting, sky, weather, snow and temporary subjects "
+            "with today's current conditions below. Relight the entire scene, including "
+            "shadows and reflections. Do not copy the original time of day.\n"
+            + "\n".join(cues + [line for line in prompt.splitlines() if line not in cues]))
+
+
+def generation_lock(outdir, dry_run):
+    import fcntl
+    if dry_run:
+        return
+    outdir.mkdir(parents=True, exist_ok=True)
+    lock = (outdir / ".generation.lock").open("a")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        lock.close()
+        raise RuntimeError("Wallpaper generation already in progress for this screen")
+    return lock
+
+
+def multipart_body(fields, boundary, reference=None):
     chunks = []
     for name, value in fields.items():
         chunks.extend([
@@ -1184,11 +1263,17 @@ def multipart_body(fields, boundary):
             str(value).encode(),
             b"\r\n"
         ])
+    if reference:
+        chunks.extend([
+            f"--{boundary}\r\n".encode(),
+            b'Content-Disposition: form-data; name="input_image_0"; filename="scene.jpg"\r\n',
+            b'Content-Type: image/jpeg\r\n\r\n', reference, b"\r\n"
+        ])
     chunks.append(f"--{boundary}--\r\n".encode())
     return b"".join(chunks)
 
 
-def generate(prompt, env, width, height, timeout):
+def generate(prompt, env, width, height, timeout, reference=None):
     account = env.get("CLOUDFLARE_ACCOUNT_ID")
     token = env.get("CLOUDFLARE_API_TOKEN")
     if not account or not token:
@@ -1202,7 +1287,7 @@ def generate(prompt, env, width, height, timeout):
     boundary = "----ProjectivyWeatherBoundary7MA4YWxkTrZu0gW"
     body = multipart_body({
         "prompt": prompt, "width": width, "height": height
-    }, boundary)
+    }, boundary, reference)
     req = urllib.request.Request(url, data=body, method="POST", headers={
         "Authorization": "Bearer " + token,
         "Content-Type": "multipart/form-data; boundary=" + boundary
@@ -1217,7 +1302,14 @@ def generate(prompt, env, width, height, timeout):
     encoded = payload.get("result", {}).get("image")
     if not encoded:
         raise RuntimeError("Cloudflare response does not contain result.image")
-    return base64.b64decode(encoded)
+    image = base64.b64decode(encoded)
+    from io import BytesIO
+    from PIL import Image
+    with Image.open(BytesIO(image)) as decoded:
+        decoded.load()
+        if (decoded.width > decoded.height) != (width > height):
+            raise ValueError("Wrong image orientation returned by Cloudflare")
+    return image
 
 
 def season_name(month):
@@ -1298,10 +1390,21 @@ def main():
     now, weather, daily, timezone, forecast_time = fetch_weather(
         lat, lon, timezone
     )
-    history_path = str(Path(args.output_dir) / "scene_history.json")
-    scene = choose_scene(history_path, now.month, record=False)
+    outdir = Path(args.output_dir)
+    # Hold the lock through publication and history update.
+    lock = generation_lock(outdir, args.dry_run)
+    try:
+        render(args, outdir, now, weather, daily, lat, lon, place, forecast_time)
+    finally:
+        if lock:
+            lock.close()
+
+
+def render(args, outdir, now, weather, daily, lat, lon, place, forecast_time):
+    scene, reference = daily_plan(outdir, now)
     prompt = make_prompt(now, weather, daily, scene, lat, lon)
 
+    prompt = edit_prompt(prompt, reference)
     print("Location:", place, f"({lat:.4f}, {lon:.4f})")
     print("Local time:", now.isoformat())
     print("Forecast hour:", forecast_time)
@@ -1313,9 +1416,9 @@ def main():
         return
 
     env = load_env(args.env)
-    image_bytes = generate(prompt, env, args.width, args.height, args.timeout)
-    outdir = Path(args.output_dir)
-    outdir.mkdir(parents=True, exist_ok=True)
+    image_bytes = generate(prompt, env, args.width, args.height, args.timeout, reference)
+    if reference is None:
+        first_frame = thumbnail(image_bytes)
     filename = "weather-" + now.strftime("%Y%m%d-%H%M%S") + ".jpg"
     output = outdir / filename
     # Publish a complete file even when nginx reads the directory mid-write.
@@ -1329,7 +1432,8 @@ def main():
             staged.replace(output)
         finally:
             staged.unlink(missing_ok=True)
-    record_scene(history_path, scene)
+    if reference is None:
+        save_daily(outdir, now, scene, first_frame)
     print("\nSaved:", output)
     print("Image bytes:", len(image_bytes))
     print("Check actual image format and dimensions with: file", str(output))
