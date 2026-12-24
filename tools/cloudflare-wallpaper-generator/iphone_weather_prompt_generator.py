@@ -144,10 +144,21 @@ def main():
     lat, lon, timezone, place = load_location()
     now, weather, daily, timezone, forecast_time = gen.fetch_weather(lat, lon, timezone)
     outdir = Path(args.output_dir)
-    scene = gen.choose_scene(str(outdir / "scene_history.json"), now.month, record=False)
+    # Hold the lock through publication and history update.
+    lock = gen.generation_lock(outdir, args.dry_run)
+    try:
+        render(args, outdir, now, weather, daily, lat, lon, place, forecast_time)
+    finally:
+        if lock:
+            lock.close()
+
+
+def render(args, outdir, now, weather, daily, lat, lon, place, forecast_time):
+    scene, reference = gen.daily_plan(outdir, now)
     prompt = make_iphone_prompt(now, weather, daily, scene, lat, lon)
 
     print("Device: iPhone portrait")
+    prompt = gen.edit_prompt(prompt, reference)
     print("Location:", place, f"({lat:.6f}, {lon:.6f})")
     print("Local time:", now.isoformat())
     print("Forecast hour:", forecast_time)
@@ -159,9 +170,12 @@ def main():
         return
 
     env = gen.load_env(args.env)
-    image_bytes = gen.generate(prompt, env, args.width, args.height, args.timeout)
+    image_bytes = gen.generate(prompt, env, args.width, args.height, args.timeout, reference)
+    if reference is None:
+        first_frame = gen.thumbnail(image_bytes)
     saved = publish(image_bytes, outdir, now)
-    gen.record_scene(outdir / "scene_history.json", scene)
+    if reference is None:
+        gen.save_daily(outdir, now, scene, first_frame)
     print("\nSaved:", saved)
     print("Published:", outdir / "latest.jpg")
     print("Image bytes:", len(image_bytes))
