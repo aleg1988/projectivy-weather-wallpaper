@@ -988,59 +988,109 @@ def scene_layout(key, flags, surface, portrait):
     return " ".join(parts)
 
 
-def accents(key, flags, surface, weather, light, season):
+HOMES = {"hamlet", "stone", "plateau", "ranger", "oldtown", "mill", "fishing"}
+FRESH_BANKS = {"marsh", "mill", "pier", "oxbow", "delta"}
+
+
+def window_cue(key, now, light):
+    if key not in HOMES:
+        return ""
+    morning = 8 if now.weekday() >= 5 else 6
+    if not light.startswith("daylight") and (morning <= now.hour < 9 or 16 <= now.hour < 23):
+        return "One small occupied window glows faint warm amber, without lighting the surroundings."
+    return "Windows remain unlit, reflecting only the ambient sky."
+
+
+def accents(key, flags, surface, weather, light, season, now):
+    """Generate a stable hourly tableau. Moving subjects cross the frame in shorter stages."""
+    hour = now.hour
+    weekend = now.weekday() >= 5
+    seed = f"{key}:{now.date()}"
+    rng = random.Random(f"{seed}:{hour}")
     day = light.startswith(("daylight", "low-angle daylight"))
+    twilight = light.startswith(("low-angle daylight", "civil twilight"))
     code = int(weather.get("weather_code") or 0)
     temp = _number(weather, "temperature_2m")
     wind = _number(weather, "wind_speed_10m") or 0
+    gust = _number(weather, "wind_gusts_10m") or 0
     snow = weather.get("landscape_snow_m", weather.get("snow_depth")) or 0
-    clear = day and code < 45 and wind <= 25 and not any(
-        weather.get(k) for k in ("precipitation", "snowfall", "rain", "showers"))
-    mild = clear and temp is not None and temp >= 8 and not snow
     if (low_visibility(weather) or code >= 95 or code in (65, 75, 82, 86)
-            or wind >= 45 or (_number(weather, "wind_gusts_10m") or 0) >= 55):
+            or wind >= 45 or gust >= 55 or (weather.get("precipitation") or 0) >= 4):
         return []
-    choices = []
-    if random.random() < .30:
-        if surface == "s":
-            animal = "one gull resting on a rock"
-        elif key in ("oldtown", "fuel", "station", "hamlet", "stone"):
-            animal = "a small cat at the edge of a doorway"
-        elif surface == "h":
-            animal = "a distant mountain goat on a dry ledge"
-        else:
-            animals = ["a fox near cover", "one hare sheltered in grass"]
-            if season == "winter" and snow >= SNOW_COVER_M:
-                animals.append("a line of animal tracks in snow")
-            if mild and key in ("marsh", "pier", "mill", "oxbow", "delta") and (weather.get("max_freezing_streak_7d") or 0) < 72:
-                animals.append("a pair of ducks close to the bank")
-            animal = random.choice(animals)
-        choices.append(animal)
-    vehicle = None
-    if "t" in flags:
-        vehicle = "one short regional train following the rails"
+    dry = code < 45 and not any(weather.get(k) for k in ("precipitation", "snowfall", "rain", "showers"))
+    outdoor = day and dry and wind <= 25 and gust < 40
+    mild = outdoor and temp is not None and temp >= 8 and not snow
+    unfrozen = mild and (weather.get("max_freezing_streak_7d") or 0) < 72
+    rush = not weekend and hour in (7, 8, 9, 16, 17, 18)
+    # Keep direction consistent through an hour. Skip intermediate stages for sparse updates.
+    toward = rng.choice((True, False))
+    stage = now.minute // 20
+    depth = ("far", "middle", "near")[stage if toward else 2 - stage]
+    motion = ("approaching the viewer" if toward else "receding from the viewer")
+    travel = f" in the {depth} stretch, {motion}, small in frame"
+    items = []
+    start, end = (10, 16) if weekend else (7, 18)
+    resident = key in HOMES and "r" in flags and key != "fishing"
+    car = random.Random(seed).choice(("grey hatchback", "dark blue estate car", "silver sedan"))
+    if resident and (hour < start or hour >= end):
+        items.append(f"one {car} parked on solid ground beside the existing building, clear of the road, lights off")
+    elif resident and hour in (start, end-1):
+        route = "leaving the building" if hour == start else "returning to the building"
+        items.append(f"one {car} on the road {route}, in the {depth} stretch" +
+                     ("" if day else ", dim running lights"))
+    elif "t" in flags:
+        if 5 <= hour < 23 and rng.random() < (.68 if rush else .30):
+            items.append("a short regional train on the rails" + travel + ("" if day else ", tiny marker lights"))
     elif key in ("harbour", "fishing"):
-        vehicle = "one small fishing boat moored in the sheltered basin"
-    elif (mild and key in ("pier", "mill", "oxbow")
-          and (weather.get("max_freezing_streak_7d") or 0) < 72 and random.random() < .5):
-        vehicle = "a small rowing boat tied at the bank"
-    elif "r" in flags:
-        vehicles = ["one compact car following the road"]
+        if wind < 25 and dry and rng.random() < .50:
+            if day and 6 <= hour < 17:
+                items.append("one small fishing boat crossing the basin" + travel + ", a fine wake")
+            else:
+                items.append("one small unlit fishing boat tied at the quay, no wake")
+    elif unfrozen and key in ("pier", "mill", "oxbow") and rng.random() < .20:
+        items.append("a small rowing boat tied at the bank, no wake")
+    elif "r" in flags and rng.random() < (.62 if rush else .27 if day else .09):
+        vehicles = ["one compact car"]
         if mild:
-            vehicles.append("a lone cyclist on the road")
+            vehicles.append("one cyclist")
             if temp >= 15:
-                vehicles.append("one motorcyclist on the road")
-        vehicle = random.choice(vehicles)
-    # About 70% of locations can accommodate transport.
-    if vehicle and random.random() < .285:
-        choices.append(vehicle)
-    if clear and random.random() < .15 and not any("cyclist" in a for a in choices):
-        choices.append("one distant walker on firm ground, dressed for the season")
-    random.shuffle(choices)
-    return choices[:2]
+                vehicles.append("one motorcyclist")
+        items.append(rng.choice(vehicles) + " following the road" + travel +
+                     ("" if day else ", dim running lights"))
+
+    if outdoor and rng.random() < (.34 if weekend else .17) and not any("cyclist" in x for x in items):
+        if unfrozen and key in FRESH_BANKS and hour < 17 and rng.random() < .5:
+            items.append("one angler in seasonal clothing on the dry bank, away from the waterline")
+        else:
+            footing = "on the pedestrian deck" if key == "suspension" else "on safe ground away from traffic and steep edges"
+            items.append("one walker dressed for the weather " + footing + travel)
+
+    if len(items) < 2 and dry and wind < 30 and rng.random() < (.56 if twilight else .26 if day else .14):
+        side = ("left", "center", "right")[stage if toward else 2-stage]
+        animal = None
+        if surface == "s":
+            if day or twilight:
+                animal = "one gull gliding low above the shore"
+        elif key in HOMES or key in ("station", "fuel"):
+            animal = "one cat close to the building"
+        elif surface == "h" or key in ("cirque", "lava", "dome", "fort"):
+            if day or twilight:
+                animal = "a single mountain goat on solid rock"
+        elif unfrozen and key in FRESH_BANKS:
+            animal = "two ducks swimming near the bank, small wakes"
+        elif key not in ("suspension", "viaduct", "dam", "arch"):
+            animals = ["a fox slipping behind cover", "a hare on the grassy margin"]
+            if twilight:
+                animals.append("one roe deer beside the trees")
+            if season == "winter" and snow >= SNOW_COVER_M:
+                animals.append("a short trail of paw prints in snow")
+            animal = rng.choice(animals)
+        if animal:
+            items.append(animal + f", small in the {side} middle ground")
+    return items
 
 
-def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, portrait=False):
+def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, portrait=False, base_frame=False):
     key = BY_SCENE[scene]
     _, flags, surface, _ = PLACES[key]
     flowing = surface == "f"
@@ -1111,7 +1161,10 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
             "leaf fall appropriate to the month. No summer greenery or spring blossoms."
         )
 
-    selected = accents(key, flags, surface, weather, time_text, season_key)
+    selected = [] if base_frame else accents(key, flags, surface, weather, time_text, season_key, now)
+    windows = window_cue(key, now, time_text)
+    if base_frame:
+        framing += " Empty landscape. Leave all routes and surroundings free of people, animals and vehicles."
     print("Scene accents: " + ("; ".join(selected) if selected else "none"))
     objects = ("; ".join(selected) if selected else "no people, animals or vehicles")
     summits = ""
@@ -1127,16 +1180,14 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
     night_rules = ""
     if time_text.lower().startswith("astronomical night;"):
         artificial_light = (
-            f"Allow only a few tiny, dim, warm holiday lights at {HOLIDAY_ANCHORS[key]}, without ambient glow. "
+            f"Keep festive illumination to a few tiny, dim, warm holiday lights at {HOLIDAY_ANCHORS[key]}, without ambient glow. "
             if holiday_text and ("lights" in holiday_text or "lantern" in holiday_text)
             else "No artificial lights. "
         )
-        if "b" in flags and key not in ("arch", "fort", "viaduct", "dam", "dome") and "holiday lights" not in artificial_light:
-            artificial_light = ("Only one faint warm window in the selected building. "
-                                "Avoid ambient glow. ")
-        if any("train" in item or "car following" in item for item in selected):
-            artificial_light = artificial_light.replace("No artificial lights.", "No background lights.")
-            artificial_light += "Allow tiny vehicle lights without ambient glow. "
+        if windows or any("lights" in item for item in selected):
+            artificial_light = artificial_light.replace("No artificial lights.", "No additional light sources.")
+        elif "b" in flags and key not in ("arch", "fort", "viaduct", "dam", "dome") and "festive illumination" not in artificial_light:
+            artificial_light = "Only one faint warm window in the building. Avoid ambient glow. "
         night_rules = (
             "NIGHT EXPOSURE OVERRIDE: This is a genuinely dark rural night, not "
             "blue-hour, not dusk, not twilight and not a bright cinematic night. "
@@ -1157,6 +1208,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
     return (
         STYLE + "\n\nLANDSCAPE: " + scene + ".\n"
         + "COMPOSITION RULES: " + framing + "\n"
+        + ("WINDOWS: " + windows + "\n" if windows else "")
         + "SMALL ACCENTS: " + objects + ". Include each once at realistic scale, secondary to the landscape. "
         "No extra subjects, crowds, traffic, signs or lettering.\n"
         + "LOCAL GROUND: " + ground + "\n"
@@ -1231,9 +1283,10 @@ def edit_prompt(prompt, reference):
         return prompt
     # Lead with the changes so the model can relight even a very dark first frame.
     cues = [line for line in prompt.splitlines() if line.startswith(
-        ("CURRENT WEATHER:", "TIME AND LIGHT:", "LOCAL GROUND:", "SMALL ACCENTS:"))]
-    return ("Edit image 0. Keep the exact viewpoint, framing, horizon, silhouettes, "
+        ("CURRENT WEATHER:", "TIME AND LIGHT:", "LOCAL GROUND:", "WINDOWS:", "SMALL ACCENTS:"))]
+    return ("Edit image 0. Keep the exact viewpoint, framing, horizon, terrain contours, "
             "shoreline and permanent structures wherever present. Preserve the drawing style. "
+            "Erase all previous people, animals, cars, boats and trains. Show only this frame’s listed small accents, once each. "
             "Replace the original lighting, sky, weather, snow and temporary subjects "
             "with today's current conditions below. Relight the entire scene, including "
             "shadows and reflections. Do not copy the original time of day.\n"
@@ -1402,7 +1455,7 @@ def main():
 
 def render(args, outdir, now, weather, daily, lat, lon, place, forecast_time):
     scene, reference = daily_plan(outdir, now)
-    prompt = make_prompt(now, weather, daily, scene, lat, lon)
+    prompt = make_prompt(now, weather, daily, scene, lat, lon, base_frame=reference is None)
 
     prompt = edit_prompt(prompt, reference)
     print("Location:", place, f"({lat:.4f}, {lon:.4f})")
