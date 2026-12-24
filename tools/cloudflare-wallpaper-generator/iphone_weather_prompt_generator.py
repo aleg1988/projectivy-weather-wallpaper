@@ -6,6 +6,8 @@ import os
 import sys
 import tempfile
 from pathlib import Path
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import weather_prompt_generator as gen
 
@@ -32,6 +34,18 @@ IPHONE_STYLE = (
     "panels, photography, photorealism, 3D, CGI, flat vector art, primitive "
     "geometric forms, minimalism, or vignette."
 )
+
+
+QUIET_EXIT = 75  # Tell the monitor to keep its previous successful baseline.
+
+
+def quiet_hours(now=None):
+    zone = ZoneInfo("Europe/Kyiv")
+    local = datetime.now(zone) if now is None else now.astimezone(zone)
+    if 6 <= local.hour < 22:
+        return False
+    print("iPhone generation paused 22:00-06:00 Europe/Kyiv.", local.isoformat())
+    return True
 
 
 def load_location():
@@ -141,6 +155,8 @@ def main():
 
     if not (256 <= args.width <= 1920 and 256 <= args.height <= 1920):
         parser.error("Width and height must be from 256 to 1920.")
+    if not args.dry_run and quiet_hours():
+        raise SystemExit(QUIET_EXIT)
     lat, lon, timezone, place = load_location()
     now, weather, daily, timezone, forecast_time = gen.fetch_weather(lat, lon, timezone)
     outdir = Path(args.output_dir)
@@ -170,6 +186,9 @@ def render(args, outdir, now, weather, daily, lat, lon, place, forecast_time):
         return
 
     env = gen.load_env(args.env)
+    # The weather request or lock wait may have crossed 22:00.
+    if quiet_hours():
+        raise SystemExit(QUIET_EXIT)
     image_bytes = gen.generate(prompt, env, args.width, args.height, args.timeout, reference)
     if reference is None:
         first_frame = gen.thumbnail(image_bytes)
