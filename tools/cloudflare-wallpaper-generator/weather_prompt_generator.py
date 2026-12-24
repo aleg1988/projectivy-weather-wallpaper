@@ -9,6 +9,8 @@ import os
 import random
 import sys
 import tempfile
+import urllib.error
+from email.utils import parsedate_to_datetime
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
@@ -153,8 +155,11 @@ STYLE = (
 
 def http_json(url, timeout=45):
     req = urllib.request.Request(url, headers={"User-Agent": "ProjectivyWeather/1.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise OSError(f"Weather API {urllib.parse.urlsplit(url).hostname} HTTP {exc.code}") from exc
 
 
 def geocode(city):
@@ -1339,6 +1344,60 @@ def multipart_body(fields, boundary, reference=None):
     return b"".join(chunks)
 
 
+# Both screens use the same Workers AI account and model on this host.
+CF_PAUSE = Path.home() / ".weather-workers-ai-until"
+
+
+def cloudflare_pause():
+    try:
+        until = datetime.fromisoformat(CF_PAUSE.read_text().strip())
+        if until > datetime.now(timezone.utc):
+            return f"Cloudflare paused until {until.isoformat()}"
+    except (OSError, TypeError, ValueError):
+        pass
+    return ""
+
+
+def retry_time(value, code, now):
+    if code == "3036":
+        until = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    else:
+        until = now
+    try:
+        value = (value or "").strip()
+        if value.isdecimal():
+            retry = now + timedelta(seconds=int(value))
+        else:
+            retry = parsedate_to_datetime(value).astimezone(timezone.utc)
+        return max(until, retry)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return max(until, now + timedelta(minutes=10))
+
+
+def cloudflare_error(status, payload, headers):
+    # Log only diagnostic fields. Never dump raw response data, request URLs or credentials.
+    errors = payload.get("errors") if isinstance(payload, dict) else None
+    error = errors[0] if isinstance(errors, list) and errors else payload
+    code = str(error.get("code")) if isinstance(error, dict) else ""
+    if not code.isdecimal() or len(code) > 10:
+        code = "unknown"
+    reason = {"3036": "daily allocation exhausted", "3040": "capacity temporarily exceeded"}
+    detail = f"Cloudflare HTTP {status} code={code} {reason.get(code, '')}"
+    ray = headers.get("cf-ray", "")
+    if ray and ray.replace("-", "").isalnum():
+        detail += f" ray={ray[:48]}"
+    if status == 429:
+        until = retry_time(headers.get("Retry-After"), code, datetime.now(timezone.utc))
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", dir=CF_PAUSE.parent, delete=False) as f:
+                f.write(until.isoformat())
+            os.replace(f.name, CF_PAUSE)
+            detail += f" retry after {until.isoformat()}"
+        except OSError as exc:
+            detail += f" cannot save cooldown (errno {exc.errno})"
+    return RuntimeError(detail)
+
+
 def generate(prompt, env, width, height, timeout, reference=None):
     account = env.get("CLOUDFLARE_ACCOUNT_ID")
     token = env.get("CLOUDFLARE_API_TOKEN")
@@ -1358,13 +1417,21 @@ def generate(prompt, env, width, height, timeout, reference=None):
         "Authorization": "Bearer " + token,
         "Content-Type": "multipart/form-data; boundary=" + boundary
     })
-    with urllib.request.urlopen(req, timeout=timeout) as response:
-        payload = json.loads(response.read().decode("utf-8"))
+    pause = cloudflare_pause()
+    if pause:
+        raise RuntimeError(pause)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        with exc:
+            try:
+                payload = json.loads(exc.read(65536))
+            except (ValueError, OSError):
+                payload = {}
+            raise cloudflare_error(exc.code, payload, exc.headers or {}) from None
     if not payload.get("success"):
-        raise RuntimeError(
-            "Cloudflare returned an unsuccessful response: "
-            + json.dumps(payload)[:1200]
-        )
+        raise cloudflare_error(200, payload, {})
     encoded = payload.get("result", {}).get("image")
     if not encoded:
         raise RuntimeError("Cloudflare response does not contain result.image")
