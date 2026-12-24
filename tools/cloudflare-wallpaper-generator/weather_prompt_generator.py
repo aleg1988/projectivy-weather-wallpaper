@@ -8,6 +8,7 @@ import json
 import os
 import random
 import sys
+import tempfile
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
@@ -390,7 +391,7 @@ def moon_description(now, weather=None, latitude=None, longitude=None):
             weather.get("cloud_cover_mid"), weather.get("cloud_cover_high")
         ) if value is not None
     ]
-    if (int(weather.get("weather_code") or 0) in (3, 45, 48) or
+    if (low_visibility(weather) or int(weather.get("weather_code") or 0) == 3 or
             (cloud_values and max(float(value) for value in cloud_values) >= 65)):
         return (
             f"{phase_name}, {illumination * 100:.0f}% illuminated; "
@@ -480,9 +481,17 @@ def solar_altitude_degrees(now, latitude, longitude):
     return 90.0 - math.degrees(math.acos(max(-1.0, min(1.0, cos_zenith))))
 
 
+def low_visibility(weather):
+    visibility = _number(weather, "visibility")
+    return (int(weather.get("weather_code") or 0) in (45, 48)
+            or (visibility is not None and visibility < 1500))
+
+
 def time_description(now, daily, weather=None, latitude=None, longitude=None):
     cloud = (weather or {}).get("cloud_cover")
-    if cloud is None:
+    if low_visibility(weather or {}):
+        light = "poor visibility, subdued daylight with soft edges and no direct sunbeams"
+    elif cloud is None:
         light = "natural atmospheric lighting"
     elif cloud <= 20:
         light = "clear sky and direct natural sunlight"
@@ -559,7 +568,7 @@ def _number(data, key):
 
 def describe_weather(now, w):
     code = int(w.get("weather_code") or 0)
-    parts = [WMO.get(code, "changeable weather")]
+    parts = ["reduced visibility" if low_visibility(w) and code < 3 else WMO.get(code, "changeable weather")]
     temp = _number(w, "temperature_2m")
     feels = _number(w, "apparent_temperature")
     humidity = _number(w, "relative_humidity_2m")
@@ -591,7 +600,7 @@ def describe_weather(now, w):
         elif humidity <= 30:
             parts.append("dry clear-feeling air")
 
-    if cloud is not None:
+    if cloud is not None and not low_visibility(w):
         if cloud <= 10:
             parts.append("almost cloudless sky")
         elif cloud <= 35:
@@ -819,13 +828,12 @@ def landscape_details(now, w, light, surface, season, flags):
     temp = _number(w, "temperature_2m")
     wind = _number(w, "wind_speed_10m")
     cloud = _number(w, "cloud_cover")
-    visibility = _number(w, "visibility")
     humidity = _number(w, "relative_humidity_2m") or 0
     depth = w.get("landscape_snow_m", w.get("snow_depth")) or 0
     snowing = bool(w.get("snowfall")) or code in (71, 73, 75, 77, 85, 86)
     rain = max(w.get(k) or 0 for k in ("rain", "showers", "precipitation"))
     raining = not snowing and (rain > 0 or 51 <= code <= 67 or code in (80, 81, 82))
-    fog = code in (45, 48) or (visibility is not None and visibility < 1500)
+    fog = low_visibility(w)
     night = light.startswith("astronomical night")
     day = "daylight" in light.split(";")[0] and "twilight" not in light.split(";")[0]
     calm = wind is not None and wind < 8
@@ -866,14 +874,14 @@ def landscape_details(now, w, light, surface, season, flags):
         if temp is not None and temp >= 30 and humidity < 65:
             details.append("Subtle heat shimmer softens the background.")
     if wet and night:
-        details.append("Water is nearly black. Allow a thin reflection only where direct moonlight reaches it.")
+        details.append("Open water is nearly black. Reflections require direct moonlight on liquid areas.")
     elif wet and light.startswith("civil twilight") and cloud is not None and cloud < 65:
         details.append("A muted strip of horizon color reflects on open water.")
     if wet and surface in ("l", "f") and calm and not fog and not raining and not snowing and day and code < 45:
         if now.hour < 10 and humidity >= 94 and temp is not None and temp < 12:
             details.append("A thin layer of cool morning mist hugs sheltered water.")
         elif wind < 5:
-            details.append("Still pools mirror nearby forms.")
+            details.append("Only sheltered patches of open liquid water mirror nearby forms.")
     if season == "spring" and not depth and temp is not None and temp > 7:
         details.append("Fresh shoots emerge through damp leaf litter.")
     elif season == "summer" and surface == "l" and temp is not None and temp >= 15 and not depth:
@@ -941,7 +949,7 @@ def scene_layout(key, flags, surface, portrait):
     if "t" in flags:
         parts.append("Two parallel rails on one continuous track, sleepers narrowing with distance.")
     if surface != "-":
-        parts.append("Limit visible water to a single off-center feature, roughly 10–20% of the frame.")
+        parts.append("Keep the connected water features off-center, roughly 10–20% of the frame in total.")
     if "b" not in flags:
         parts.append("No buildings.")
     return " ".join(parts)
@@ -956,7 +964,8 @@ def accents(key, flags, surface, weather, light, season):
     clear = day and code < 45 and wind <= 25 and not any(
         weather.get(k) for k in ("precipitation", "snowfall", "rain", "showers"))
     mild = clear and temp is not None and temp >= 8 and not snow
-    if code >= 95 or code in (45, 48, 65, 75, 82, 86) or wind >= 45:
+    if (low_visibility(weather) or code >= 95 or code in (65, 75, 82, 86)
+            or wind >= 45 or (_number(weather, "wind_gusts_10m") or 0) >= 55):
         return []
     choices = []
     if random.random() < .30:
@@ -970,7 +979,7 @@ def accents(key, flags, surface, weather, light, season):
             animals = ["a fox near cover", "one hare sheltered in grass"]
             if season == "winter" and snow >= SNOW_COVER_M:
                 animals.append("a line of animal tracks in snow")
-            if mild and key in ("marsh", "pier", "mill", "oxbow", "delta"):
+            if mild and key in ("marsh", "pier", "mill", "oxbow", "delta") and (weather.get("max_freezing_streak_7d") or 0) < 72:
                 animals.append("a pair of ducks close to the bank")
             animal = random.choice(animals)
         choices.append(animal)
@@ -979,6 +988,9 @@ def accents(key, flags, surface, weather, light, season):
         vehicle = "one short regional train following the rails"
     elif key in ("harbour", "fishing"):
         vehicle = "one small fishing boat moored in the sheltered basin"
+    elif (mild and key in ("pier", "mill", "oxbow")
+          and (weather.get("max_freezing_streak_7d") or 0) < 72 and random.random() < .5):
+        vehicle = "a small rowing boat tied at the bank"
     elif "r" in flags:
         vehicles = ["one compact car following the road"]
         if mild:
@@ -986,8 +998,6 @@ def accents(key, flags, surface, weather, light, season):
             if temp >= 15:
                 vehicles.append("one motorcyclist on the road")
         vehicle = random.choice(vehicles)
-    elif mild and key in ("pier", "mill", "oxbow"):
-        vehicle = "a small rowing boat tied at the bank"
     # About 70% of locations can accommodate transport.
     if vehicle and random.random() < .285:
         choices.append(vehicle)
@@ -1015,7 +1025,6 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
     time_text = time_description(now, daily, weather, latitude, longitude)
     weather_text = describe_weather(now, weather)
     holiday_text = holiday_description(now)
-    temp = _number(weather, "temperature_2m")
     snow_depth = weather.get("landscape_snow_m", weather.get("snow_depth")) or 0
     snowfall = _number(weather, "snowfall") or 0
 
@@ -1028,7 +1037,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
         ground = "Snow-free local ground."
     dark = time_text.startswith("astronomical night;")
     obscured = (max((weather.get(k) or 0) for k in ("cloud_cover", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high")) >= 65
-                or int(weather.get("weather_code") or 0) in (3, 45, 48))
+                or low_visibility(weather) or int(weather.get("weather_code") or 0) == 3)
     exposure = "Use the same sky illumination across all surfaces."
     if dark:
         exposure = ("Very dark rural night. Any snow is muted charcoal grey with faint contours. "
@@ -1092,6 +1101,9 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
         if "b" in flags and key not in ("arch", "fort", "viaduct", "dam", "dome") and "holiday lights" not in artificial_light:
             artificial_light = ("Only one faint warm window in the selected building. "
                                 "Avoid ambient glow. ")
+        if any("train" in item or "car following" in item for item in selected):
+            artificial_light = artificial_light.replace("No artificial lights.", "No background lights.")
+            artificial_light += "Allow tiny vehicle lights without ambient glow. "
         night_rules = (
             "NIGHT EXPOSURE OVERRIDE: This is a genuinely dark rural night, not "
             "blue-hour, not dusk, not twilight and not a bright cinematic night. "
@@ -1274,7 +1286,17 @@ def main():
     outdir.mkdir(parents=True, exist_ok=True)
     filename = "weather-" + now.strftime("%Y%m%d-%H%M%S") + ".jpg"
     output = outdir / filename
-    output.write_bytes(image_bytes)
+    # Publish a complete file even when nginx reads the directory mid-write.
+    with tempfile.NamedTemporaryFile(dir=outdir, delete=False) as stream:
+        staged = Path(stream.name)
+        try:
+            stream.write(image_bytes)
+            stream.flush()
+            os.fsync(stream.fileno())
+            staged.chmod(0o644)
+            staged.replace(output)
+        finally:
+            staged.unlink(missing_ok=True)
     record_scene(history_path, scene)
     print("\nSaved:", output)
     print("Image bytes:", len(image_bytes))
