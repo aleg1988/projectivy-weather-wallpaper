@@ -25,10 +25,7 @@ IPHONE_STYLE = (
     "hand-drawn contours, carefully constructed organic forms, layered shapes, "
     "intricate surface detail, visible fine texture, and deliberate natural "
     "light-and-shadow design. Clearly illustrated and art-directed, never a "
-    "photograph. Build one coherent continuous landscape with a continuous paved road, "
-    "a small area of visible water, and a clearly visible mountain range. "
-    "Use complex rock faces, overlapping ridgelines, detailed shorelines, "
-    "weather-dependent water texture and seasonally correct ice. "
+    "photograph. Build one coherent continuous landscape with a strong sense of scale. "
     "Distinct foreground, middle ground and distant background; atmospheric "
     "depth; expressive clouds; nuanced natural light. No text, lettering, "
     "numbers, logos, dominant buildings, borders, frames, collage "
@@ -65,12 +62,7 @@ def make_iphone_prompt(now, weather, daily, scene, latitude, longitude):
     _, weather_context = base.split(marker, 1)
     portrait_rules = (
         "\n\nIPHONE PORTRAIT COMPOSITION: Compose specifically for a tall "
-        "vertical 9:19.5 screen. Keep the road and channel visually separate through "
-        "the lower half. Preserve the chosen route and keep its continuation visible "
-        "until it passes behind land or trees. Place selected accents below the clock. "
-        "Place the layered mountain range across the upper-middle distance, with "
-        "a naturally proportioned sky above it. Preserve clear separation between "
-        "road, water, forested banks and mountains. Keep the main landscape "
+        "vertical 9:19.5 screen. Place small accents below the clock. Keep the main landscape "
         "elements away from the extreme side edges so they are not visually "
         "cramped on a phone. Use a single continuous scene, not stacked panels. "
         "IPHONE LOCK-SCREEN DEPTH EFFECT: deliberately design a clear, "
@@ -88,7 +80,7 @@ def make_iphone_prompt(now, weather, daily, scene, latitude, longitude):
         "room for the clock. Keep the clock readable through thoughtful placement "
         "and tonal contrast, not by changing the weather. The foreground subject "
         "must have crisp natural edges and strong visual separation from the "
-        "distant mountains and sky; do not merge it into the background. Avoid "
+        "distant scenery and sky; do not merge it into the background. Avoid "
         "placing the most important weather features directly behind the clock. "
         "This layered "
         "foreground-over-background arrangement is essential; do not make the "
@@ -152,7 +144,7 @@ def main():
     lat, lon, timezone, place = load_location()
     now, weather, daily, timezone, forecast_time = gen.fetch_weather(lat, lon, timezone)
     outdir = Path(args.output_dir)
-    scene = gen.choose_scene(str(outdir / "scene_history.json"), now.month, record=not args.dry_run)
+    scene = gen.choose_scene(str(outdir / "scene_history.json"), now.month, record=False)
     prompt = make_iphone_prompt(now, weather, daily, scene, lat, lon)
 
     print("Device: iPhone portrait")
@@ -169,6 +161,7 @@ def main():
     env = gen.load_env(args.env)
     image_bytes = gen.generate(prompt, env, args.width, args.height, args.timeout)
     saved = publish(image_bytes, outdir, now)
+    gen.record_scene(outdir / "scene_history.json", scene)
     print("\nSaved:", saved)
     print("Published:", outdir / "latest.jpg")
     print("Image bytes:", len(image_bytes))
