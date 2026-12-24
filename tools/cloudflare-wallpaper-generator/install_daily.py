@@ -6,7 +6,7 @@ import shutil
 import tempfile
 from urllib.request import urlopen
 
-BASE = "https://raw.githubusercontent.com/aleg1988/projectivy-weather-wallpaper/019d21a68d03bc9f122282cec89366752fa1a5f6/"
+BASE = "https://raw.githubusercontent.com/aleg1988/projectivy-weather-wallpaper/334e102b44a92b5691a86514a7424af8dba1ca1a/"
 FILES = {'weather_prompt_generator.py': ('5f45f40c4b4d3a3f1f651b929d33b92cec561c3bbac429a88d27a312575679cc',
                                  'c570b8b7864505b38a0b5a2ffe925ded614aef25e8570d0e6db862eeeb4f22f4',
                                  '16a85122935dbb8e10f942dcbd473c5fa5a3a16905623f58939d27527c1d9250',
@@ -18,13 +18,15 @@ FILES = {'weather_prompt_generator.py': ('5f45f40c4b4d3a3f1f651b929d33b92cec561c
  'iphone_weather_prompt_generator.py': ('dc1f0a7c3ed197a6bd4cb48774e4d748fc9e77729a5e67a011ced804dec1dbcd',
                                         '98bee22051667fd94b55c6d630530767e0969a790f46716f05409309ff160e85',
                                         '1d5e5bbc493c48fda13c04f41a1590b29eb083c7628c7d90ba58b9493e518e35',
-                                        '51969314271838cfc467f71093d9079972cacd6c3e481c9554a56308094c0edd'),
+                                        '51969314271838cfc467f71093d9079972cacd6c3e481c9554a56308094c0edd',
+                               '18d5a75599efd5713d9ffa70da2e5ff516b17620159b712facd67092ff669eba'),
  'weather_monitor.py': ('0f162791457d8716d00353b3d39479d2fe3f3db8df3de49f1988aa5210f4870c',
                         'c4c04a5f3ed188e801a47bde736e73c24d701970989f454d400685422140c5a9',
                          'df9fe522a99bbcb60a626c4d39d41b84d96174426abb5a57c6b442bbb3159f6a'),
  'iphone_weather_monitor.py': ('aa61fd33c0084e8a022d9d9acbd8467f74a8f8e31ab332558491a459b1855ff2',
                                'b3098641e20b980cd92dc3d5e64f131a0fb24df1c28cd85959b476590762b4ee',
-                               'c8af4a80c7855613111ea703a119f6358389da17b96f8c7425c25c57c27d5d0d')}
+                               'c8af4a80c7855613111ea703a119f6358389da17b96f8c7425c25c57c27d5d0d',
+                               '02d41febf5526b96b08bd8615f417d8fabe522e2d3eaa1f573ea849b29487c62')}
 
 def install(home):
     from PIL import features
