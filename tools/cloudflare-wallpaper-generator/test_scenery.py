@@ -90,19 +90,61 @@ def check_boundaries():
     fog = dict(w, visibility=800)
     light = tv.time_description(now, {}, fog, 50, 36)
     assert "poor visibility" in light and "clear sky" not in tv.describe_weather(now, fog)
-    with patch.object(random, "random", return_value=0):
-        assert not tv.accents("pier", "rb", "l", fog, light, "summer")
-        # Disable shuffling for the cap of two accents.
-        with patch.object(random, "shuffle"):
-            items = tv.accents("pier", "rb", "l", w, "daylight", "summer")
-            assert any("rowing boat" in a for a in items)
-            items = tv.accents("pier", "rb", "l", dict(w, max_freezing_streak_7d=80), "daylight", "summer")
-            assert not any("rowing boat" in a for a in items)
+    assert not tv.accents("pier", "rb", "l", fog, light, "summer", now)
+    from datetime import timedelta
+    boat = False
+    for n in range(100):
+        t = now + timedelta(days=n)
+        boat |= any("rowing boat" in a for a in tv.accents("pier", "rb", "l", w, "daylight", "summer", t))
+        icy = dict(w, max_freezing_streak_7d=80)
+        assert not any("rowing boat" in a for a in tv.accents("pier", "rb", "l", icy, "daylight", "summer", t))
+    assert boat
     ice = dict(temperature_2m=-6, consecutive_freezing_hours=130, wind_speed_10m=3)
     assert "matte ice" in tv.water_description(ice, False)
     assert "flowing channel" in tv.water_description(ice, True)
     assert "reflection" not in tv.landscape_details(now, ice, "astronomical night;", "l", "winter", "m")
     assert "thin ice shelf" in tv.water_description(dict(ice, consecutive_freezing_hours=72), False)
+
+
+def check_activity():
+    start = datetime(2026, 6, 22, tzinfo=ZoneInfo("Europe/Kyiv"))
+    w = dict(temperature_2m=18, weather_code=0, cloud_cover=0)
+    def sample(key, h, minute=0, day=22, weather=w):
+        now = start.replace(hour=h, minute=minute, day=day)
+        _, flags, surface, _ = tv.PLACES[key]
+        light = tv.time_description(now, {}, weather, 50, 36)
+        return tv.accents(key, flags, surface, weather, light, "summer", now)
+    assert "parked" in sample("plateau", 6)[0]
+    assert "leaving" in sample("plateau", 7)[0]
+    assert "returning" in sample("plateau", 17)[0]
+    assert sample("plateau", 18)[0] == sample("plateau", 6)[0]
+    assert "parked" in sample("plateau", 7, day=27)[0]
+    assert "leaving" in sample("plateau", 10, day=27)[0]
+    assert len({sample("plateau", 7, minute)[0] for minute in (0, 20, 40)}) == 3
+    assert "glows" in tv.window_cue("stone", start.replace(hour=20), "astronomical night")
+    assert "unlit" in tv.window_cue("stone", start.replace(hour=23), "astronomical night")
+    assert not tv.window_cue("fjord", start, "astronomical night")
+    seen = set()
+    for key, (_, flags, surface, scene) in tv.PLACES.items():
+        for day in range(22, 29):
+            for h in range(24):
+                items = sample(key, h, day=day)
+                assert len(items) <= 2 and items == sample(key, h, day=day)
+                assert not sample(key, h, day=day, weather=dict(w, weather_code=95))
+                for item in items:
+                    if "train" in item:
+                        assert "t" in flags
+                    if "cyclist" in item or "compact car" in item:
+                        assert "r" in flags
+                    if "boat" in item or "angler" in item:
+                        assert surface in "lsf"
+                    seen.update(item.split())
+        for make in (tv.make_prompt, phone.make_iphone_prompt):
+            with redirect_stdout(StringIO()):
+                base = make(start, w, {}, scene, 50, 36, base_frame=True)
+            assert "SMALL ACCENTS: no people, animals or vehicles" in base
+    assert {"train", "cyclist", "motorcyclist", "angler", "fox", "ducks", "gull", "walker"} <= seen
+    print("Activity checks passed for all 40 settings and 168 hours each")
 
 
 def check_generation():
@@ -148,6 +190,7 @@ def check_generation():
                     assert (out / "latest.jpg").resolve() == images[0]
 
                 assert generate.call_args.args[-1] is None
+                assert "Empty landscape" in generate.call_args.args[0]
                 key, ref = tv.daily_state(out, now)
                 assert key and max(Image.open(BytesIO(ref)).size) < 512
                 snapshot = (out / ".daily-scene.json").read_bytes()
@@ -155,7 +198,8 @@ def check_generation():
                     tv.fetch_weather.return_value = (now + timedelta(hours=step), *result[1:])
                     module.main()
                     assert generate.call_args.args[-1] == ref
-                    assert "Edit image 0" in generate.call_args.args[0]
+                    assert "Erase all previous" in generate.call_args.args[0]
+                    assert "Empty landscape" not in generate.call_args.args[0]
                     assert (out / ".daily-scene.json").read_bytes() == snapshot
                     assert tv.recent_places(history) == [key]
                 assert not images[0].exists() if module is phone else images[0].exists()
@@ -170,6 +214,7 @@ def check_generation():
                 generate.side_effect = None
                 module.main()
                 assert generate.call_args.args[-1] is None
+                assert "Empty landscape" in generate.call_args.args[0]
                 new_key, _ = tv.daily_state(out, tomorrow)
                 assert new_key and new_key != key
                 assert tv.recent_places(history) == [key, new_key]
@@ -206,6 +251,7 @@ if __name__ == "__main__":
     check()
     check_holidays()
     check_boundaries()
+    check_activity()
     check_generation()
     check_api()
     print("Weather boundaries, dry runs, outages and successful saves passed")
