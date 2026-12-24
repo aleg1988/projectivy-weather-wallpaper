@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import weather_prompt_generator as gen
+import iphone_weather_prompt_generator as portrait
 
 HOME = Path.home()
 STATE = HOME / "iphone_weather_monitor_state.json"
@@ -207,6 +208,9 @@ def main():
     parser.add_argument("--force", action="store_true", help="Generate a new iPhone wallpaper regardless of changes.")
     args = parser.parse_args()
 
+    if portrait.quiet_hours():
+        return
+
     lat, lon, tz_name, place = load_location()
     now, weather, daily, tz_name, forecast_time = gen.fetch_weather(lat, lon, tz_name)
     current = make_snapshot(weather)
@@ -286,6 +290,8 @@ def main():
         cwd=str(HOME),
         check=False,
     )
+    if result.returncode == portrait.QUIET_EXIT:
+        return
     if result.returncode != 0:
         raise SystemExit(result.returncode)
 
