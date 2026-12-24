@@ -107,6 +107,9 @@ def check_boundaries():
 
 def check_generation():
     import sys
+    from io import BytesIO
+    from PIL import Image
+    from datetime import timedelta
     from unittest.mock import patch
     now = datetime(2026, 12, 24, 1, tzinfo=ZoneInfo("Europe/Kyiv"))
     result = (now, dict(weather_code=3, temperature_2m=1, cloud_cover=100), {}, "Europe/Kyiv", "01:00")
@@ -133,14 +136,70 @@ def check_generation():
                     raise AssertionError("Expected generation failure")
                 assert not history.exists()
                 generate.side_effect = None
-                generate.return_value = b"test image"
+                buf = BytesIO()
+                Image.new("RGB", (888, 1920) if module is phone else (1920, 1080)).save(buf, "JPEG")
+                generate.return_value = buf.getvalue()
                 module.main()
                 assert len(tv.recent_places(history)) == 1
                 images = list(out.glob("*weather-*.jpg"))
-                assert len(images) == 1 and images[0].read_bytes() == b"test image"
+                assert len(images) == 1 and images[0].read_bytes() == buf.getvalue()
                 assert images[0].stat().st_mode & 0o777 == 0o644
                 if module is phone:
                     assert (out / "latest.jpg").resolve() == images[0]
+
+                assert generate.call_args.args[-1] is None
+                key, ref = tv.daily_state(out, now)
+                assert key and max(Image.open(BytesIO(ref)).size) < 512
+                snapshot = (out / ".daily-scene.json").read_bytes()
+                for step in range(1, 13):
+                    tv.fetch_weather.return_value = (now + timedelta(hours=step), *result[1:])
+                    module.main()
+                    assert generate.call_args.args[-1] == ref
+                    assert "Edit image 0" in generate.call_args.args[0]
+                    assert (out / ".daily-scene.json").read_bytes() == snapshot
+                    assert tv.recent_places(history) == [key]
+                assert not images[0].exists() if module is phone else images[0].exists()
+                tomorrow = (now + timedelta(days=1)).replace(hour=0)
+                tv.fetch_weather.return_value = (tomorrow, *result[1:])
+                generate.side_effect = RuntimeError("simulated outage")
+                try:
+                    module.main()
+                except RuntimeError as err:
+                    assert str(err) == "simulated outage"
+                assert (out / ".daily-scene.json").read_bytes() == snapshot
+                generate.side_effect = None
+                module.main()
+                assert generate.call_args.args[-1] is None
+                new_key, _ = tv.daily_state(out, tomorrow)
+                assert new_key and new_key != key
+                assert tv.recent_places(history) == [key, new_key]
+                tv.fetch_weather.return_value = result
+
+
+def check_api():
+    from email.parser import BytesParser
+    from email.policy import default
+    from io import BytesIO
+    from unittest.mock import patch
+    import json
+    import base64
+    from PIL import Image
+    buf = BytesIO()
+    Image.new("RGB", (1920, 1080)).save(buf, "JPEG")
+    full = buf.getvalue()
+    ref = tv.thumbnail(full)
+    for sample in (None, ref):
+        response = BytesIO(json.dumps(dict(success=True, result=dict(image=base64.b64encode(full).decode()))).encode())
+        with patch.object(tv.urllib.request, "urlopen", return_value=response) as urlopen:
+            assert tv.generate("test", dict(CLOUDFLARE_ACCOUNT_ID="test", CLOUDFLARE_API_TOKEN="test"),
+                               1920, 1080, 240, sample) == full
+            req = urlopen.call_args.args[0]
+            body = ("Content-Type: " + req.get_header("Content-type") + "\r\n\r\n").encode() + req.data
+            parts = BytesParser(policy=default).parsebytes(body)
+            fields = {p.get_param("name", header="content-disposition"): p.get_payload(decode=True)
+                      for p in parts.iter_parts()}
+            assert fields.get("input_image_0") == sample
+            assert fields["width"] == b"1920" and fields["height"] == b"1080"
 
 
 if __name__ == "__main__":
@@ -148,4 +207,5 @@ if __name__ == "__main__":
     check_holidays()
     check_boundaries()
     check_generation()
+    check_api()
     print("Weather boundaries, dry runs, outages and successful saves passed")
