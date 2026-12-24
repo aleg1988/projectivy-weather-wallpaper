@@ -255,7 +255,38 @@ def check_api():
             assert fields["width"] == b"1920" and fields["height"] == b"1080"
 
 
+def check_throttle():
+    from datetime import timedelta, timezone
+    from io import BytesIO
+    from unittest.mock import patch
+    from urllib.error import HTTPError
+    now = datetime(2026, 12, 24, 10, tzinfo=timezone.utc)
+    assert tv.retry_time("900", "3040", now) == now + timedelta(minutes=15)
+    assert tv.retry_time("Thu, 24 Dec 2026 11:00:00 GMT", "", now) == now + timedelta(hours=1)
+    assert tv.retry_time(None, "3036", now) == now + timedelta(hours=14)
+    assert tv.retry_time("bad", "", now) == now + timedelta(minutes=10)
+    env = dict(CLOUDFLARE_API_TOKEN="secret", CLOUDFLARE_ACCOUNT_ID="account-id")
+    for body, code in [(b'{"errors":[{"code":3040,"message":"secret"}]}', "3040"),
+                       (b'{"errors":[{"code":3036}]}', "3036"), (b"<html>secret", "unknown")]:
+        with TemporaryDirectory() as d, patch.object(tv, "CF_PAUSE", Path(d)/"pause"):
+            failure = HTTPError("private", 429, "busy", {"Retry-After":"600"}, BytesIO(body))
+            with patch.object(tv.urllib.request, "urlopen", side_effect=failure) as req:
+                for width, height in [(1920,1080), (888,1920)]:
+                    try:
+                        tv.generate("test", env, width, height, 30)
+                    except RuntimeError as exc:
+                        assert "secret" not in str(exc)
+                        assert ("code="+code if width == 1920 else "paused until") in str(exc)
+                    else:
+                        raise AssertionError()
+                assert req.call_count == 1
+                tv.CF_PAUSE.write_text("2000-01-01T00:00:00+00:00")
+                assert not tv.cloudflare_pause()
+    print("Cloudflare diagnostics and shared cooldown passed")
+
+
 if __name__ == "__main__":
+    check_throttle()
     check()
     check_holidays()
     check_boundaries()
