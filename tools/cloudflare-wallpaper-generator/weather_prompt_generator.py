@@ -822,6 +822,38 @@ def holiday_description(now):
     )
 
 
+# A built structure alone (e.g. a dam or a ruined fort) is not enough.
+# Anchor decorations to a specific existing, accessible feature of the scene.
+HOLIDAY_ANCHORS = {
+    "hamlet": "one village house entrance",
+    "plateau": "the shepherd hut doorway",
+    "pier": "the boathouse entrance",
+    "ranger": "the ranger station porch",
+    "fishing": "one timber shed doorway on the quay",
+    "harbour": "the sail loft entrance",
+    "oldtown": "one riverside house entrance",
+    "mill": "the mill doorway",
+    "station": "the waiting area beneath the station canopy",
+    "stone": "one cottage porch",
+    "fuel": "the filling station entrance",
+}
+
+
+def scene_holiday(now, key):
+    # Leave the calendar used by both monitors independent of scene selection.
+    anchor = HOLIDAY_ANCHORS.get(key)
+    if not anchor:
+        return ""
+    text = holiday_description(now)
+    if not text:
+        return ""
+    text = text.replace("tucked naturally at the edge of the scene", "in a small cluster")
+    return (f"Limit all festive details to {anchor}, only if visible. "
+            "Use one small grouping fixed to the structure or resting on its threshold. "
+            "Leave surrounding terrain, trees, rocks and water entirely undecorated. "
+            "Keep the existing architecture and framing. " + text)
+
+
 def landscape_details(now, w, light, surface, season, flags):
     """Select compatible physical cues from local conditions, independent of props."""
     code = int(w.get("weather_code") or 0)
@@ -1024,7 +1056,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
     season = SEASONS[now.month]
     time_text = time_description(now, daily, weather, latitude, longitude)
     weather_text = describe_weather(now, weather)
-    holiday_text = holiday_description(now)
+    holiday_text = scene_holiday(now, key)
     snow_depth = weather.get("landscape_snow_m", weather.get("snow_depth")) or 0
     snowfall = _number(weather, "snowfall") or 0
 
@@ -1094,7 +1126,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
     night_rules = ""
     if time_text.lower().startswith("astronomical night;"):
         artificial_light = (
-            "Allow only a few tiny, dim, warm holiday lights, with no glow on the surroundings. "
+            f"Allow only a few tiny, dim, warm holiday lights at {HOLIDAY_ANCHORS[key]}, without ambient glow. "
             if holiday_text and ("lights" in holiday_text or "lantern" in holiday_text)
             else "No artificial lights. "
         )
