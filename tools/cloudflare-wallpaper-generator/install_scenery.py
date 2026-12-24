@@ -7,11 +7,12 @@ import tempfile
 from urllib.request import urlopen
 
 BASE = ("https://raw.githubusercontent.com/aleg1988/projectivy-weather-wallpaper/"
-        "311d7d2b0fe365774be78cb8f65d2fecaa21e157/tools/cloudflare-wallpaper-generator/")
+        "158671ffdbfad6f61d0269f03d3f1541a07c851e/tools/cloudflare-wallpaper-generator/")
 FILES = {
     'weather_prompt_generator.py': (
         '5f45f40c4b4d3a3f1f651b929d33b92cec561c3bbac429a88d27a312575679cc',
-        'c570b8b7864505b38a0b5a2ffe925ded614aef25e8570d0e6db862eeeb4f22f4'),
+        'c570b8b7864505b38a0b5a2ffe925ded614aef25e8570d0e6db862eeeb4f22f4',
+        '16a85122935dbb8e10f942dcbd473c5fa5a3a16905623f58939d27527c1d9250'),
     'iphone_weather_prompt_generator.py': (
         'dc1f0a7c3ed197a6bd4cb48774e4d748fc9e77729a5e67a011ced804dec1dbcd',
         '98bee22051667fd94b55c6d630530767e0969a790f46716f05409309ff160e85'),
@@ -21,10 +22,11 @@ FILES = {
 def install(home):
     pending = []
     with tempfile.TemporaryDirectory(dir=home) as stage:
-        for name, (old, new) in FILES.items():
+        for name, versions in FILES.items():
+            new = versions[-1]
             target = home / name
             version = hashlib.sha256(target.read_bytes()).hexdigest()
-            if target.is_symlink() or version not in (old, new):
+            if target.is_symlink() or version not in versions:
                 raise RuntimeError(f"Unexpected version of {name}: {version}. No changes.")
             if version == new:
                 print("Already installed:", name)
