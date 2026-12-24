@@ -46,9 +46,8 @@ def refresh_reason(now):
         published = (WALLPAPERS / "latest.jpg").stat().st_mtime
     except FileNotFoundError:
         return "missing latest.jpg"
-    previous = datetime.fromtimestamp(published, now.tzinfo)
-    if previous.date() != now.date() and gen.holiday_description(previous) != gen.holiday_description(now):
-        return "holiday period changed"
+    if gen.daily_state(WALLPAPERS, now)[0] is None:
+        return "new local day or missing daily reference"
     if now.timestamp() - published >= MAX_IMAGE_AGE_SECONDS:
         return "wallpaper is at least 2 hours old"
     return None
