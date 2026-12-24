@@ -126,6 +126,9 @@ PLACES = {
     "spit": ("coast", "mr", "s", "a coast road on a narrow dune ridge beside a tidal bay, beach grass and a distant mountainous cape"),
     "larch": ("forest", "m", "-", "an open larch grove on a mountainside, exposed roots and a diagonal strip of grass below receding peaks"),
     "cliffs": ("rock", "r", "f", "a road on top of pale chalk cliffs above a broad river bend, low terraced fields beyond the far bank"),
+    "sequoia_road": ("forest", "mr", "f", "a narrow winding road disappearing between immense fluted cinnamon-red giant sequoia trunks, a rocky creek behind a mossy verge, a glimpse of distant mountain ridges through the bend"),
+    "sequoia_trail": ("forest", "", "-", "a narrow national park footpath curling around the splintered end of a fallen giant sequoia several times wider than the trail, moss along its length, towering upright sequoias fading into the forest behind"),
+    "sequoia_valley": ("forest", "", "f", "a sheltered giant sequoia valley, dark slate river twisting between granite boulders, one modest straight weathered plank footbridge spanning a narrow channel from bank to bank, a single rough handrail half hidden by branches, moss, fallen limbs and fern beds"),
     "meadow": ("alpine", "m", "-", "a mountain meadow broken by leaning slabs of slate, a lone pine on the near shoulder and successive ridges beyond"),
 }
 BY_SCENE = {place[-1]: key for key, place in PLACES.items()}
@@ -969,6 +972,12 @@ def scene_layout(key, flags, surface, portrait):
     frame = ("Stack overlapping planes diagonally around a clear central silhouette."
              if portrait else "Lead the eye across the wide frame with asymmetric masses and a quiet opposite flank.")
     parts = [view, frame, f"Place the main motif just {side} of center. Keep foreground on land."]
+    if key.startswith("sequoia_"):
+        parts.append("Show immense buttressed bases with deeply furrowed rust bark. Evergreen crowns stay green in every season.")
+        parts.append("Frame one side with a massive trunk and leave room for sky above the receding trees."
+                     if portrait else "Let tall trunks extend beyond the top edge, with smaller trees for scale.")
+        if key == "sequoia_valley":
+            parts.append("Muted natural colors, irregular banks, low flat timber deck on logs. Avoid arches, ornamental rails, turquoise water and postcard symmetry.")
     if "m" not in flags:
         parts.append("Keep the local lowland skyline, without alpine peaks.")
     if "r" in flags:
@@ -1061,6 +1070,8 @@ def accents(key, flags, surface, weather, light, season, now):
     if outdoor and rng.random() < (.34 if weekend else .17) and not any("cyclist" in x for x in items):
         if unfrozen and key in FRESH_BANKS and hour < 17 and rng.random() < .5:
             items.append("one angler in seasonal clothing on the dry bank, away from the waterline")
+        elif key == "sequoia_trail":
+            items.append("one hiker in weather-appropriate clothing following the footpath" + travel)
         else:
             footing = "on the pedestrian deck" if key == "suspension" else "on safe ground away from traffic and steep edges"
             items.append("one walker dressed for the weather " + footing + travel)
@@ -1071,6 +1082,8 @@ def accents(key, flags, surface, weather, light, season, now):
         if surface == "s":
             if day or twilight:
                 animal = "one gull gliding low above the shore"
+        elif key.startswith("sequoia_"):
+            animal = "one mule deer sheltered among the trees, clear of the route"
         elif key in HOMES or key in ("station", "fuel"):
             animal = "one cat close to the building"
         elif surface == "h" or key in ("cirque", "lava", "dome", "fort"):
