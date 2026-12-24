@@ -6,7 +6,7 @@ import shutil
 import tempfile
 from urllib.request import urlopen
 
-BASE = "https://raw.githubusercontent.com/aleg1988/projectivy-weather-wallpaper/334e102b44a92b5691a86514a7424af8dba1ca1a/"
+BASE = "https://raw.githubusercontent.com/aleg1988/projectivy-weather-wallpaper/b32cb74307e7cc8967cc13b7ad11d37bffb5e622/"
 FILES = {'weather_prompt_generator.py': ('5f45f40c4b4d3a3f1f651b929d33b92cec561c3bbac429a88d27a312575679cc',
                                  'c570b8b7864505b38a0b5a2ffe925ded614aef25e8570d0e6db862eeeb4f22f4',
                                  '16a85122935dbb8e10f942dcbd473c5fa5a3a16905623f58939d27527c1d9250',
@@ -14,7 +14,8 @@ FILES = {'weather_prompt_generator.py': ('5f45f40c4b4d3a3f1f651b929d33b92cec561c
                                  'c788dd914a8c87a8d71d8e642aa7aee7e51e40d6b180d35ffead3abf137d700b',
                                  'cc01467a7f483ac2423bbb970aa9653ef4fa053c5df3e2334d5d6c1284534fc0',
                                  '718e151115bfe8c228d2eab1c2b7136769cd6ebd35181dd3ca3f007cf9f59a86',
-                                  'a1460a7aa6675d7e424d9e22160d1e5e5475ef149b60d07d3fac296ae0b8beac'),
+                                  'a1460a7aa6675d7e424d9e22160d1e5e5475ef149b60d07d3fac296ae0b8beac',
+                                  'aef1584a9bce693b0eb4c339215d00d264d39d188276f38c56c2799f24ccc3ed'),
  'iphone_weather_prompt_generator.py': ('dc1f0a7c3ed197a6bd4cb48774e4d748fc9e77729a5e67a011ced804dec1dbcd',
                                         '98bee22051667fd94b55c6d630530767e0969a790f46716f05409309ff160e85',
                                         '1d5e5bbc493c48fda13c04f41a1590b29eb083c7628c7d90ba58b9493e518e35',
