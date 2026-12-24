@@ -31,7 +31,7 @@ def check():
             assert tv.recent_places(path) == recent[-15:]
         assert set(recent) == set(tv.PLACES)
     count = 0
-    for _, flags, surface, scene in tv.PLACES.values():
+    for key, (_, flags, surface, scene) in tv.PLACES.items():
         for month in range(1, 13):
             for hour in (1, 12):
                 now = datetime(2026, month, 24, hour, tzinfo=ZoneInfo("Europe/Kyiv"))
@@ -50,7 +50,13 @@ def check():
                         assert ("NIGHT EXPOSURE OVERRIDE" in prompt) == (
                             tv.time_description(now, {}, w, 50, 36).startswith("astronomical night;"))
                         if month == 12:
-                            assert "Christmas (pre-holiday" in prompt
+                            if key in tv.HOLIDAY_ANCHORS:
+                                assert "Christmas (pre-holiday" in prompt
+                                assert tv.HOLIDAY_ANCHORS[key] in prompt
+                            else:
+                                assert "HOLIDAY CONTEXT" not in prompt
+                                assert "holiday lights" not in prompt
+                                assert "garlands" not in prompt
                         if code or hour == 1 or "r" not in flags:
                             assert "cyclist" not in prompt
                         if surface in ("h", "s", "-"):
@@ -58,6 +64,23 @@ def check():
                         if temp < 0 and surface == "l":
                             assert "matte ice" in prompt
     print(f"Passed {count} prompts and {len(recent)} scene selections")
+
+
+def check_holidays():
+    from datetime import timedelta
+    assert set(tv.HOLIDAY_ANCHORS) <= {k for k, v in tv.PLACES.items() if "b" in v[1]}
+    assert "plateau" in tv.HOLIDAY_ANCHORS
+    assert not set(tv.HOLIDAY_ANCHORS).intersection(
+        ("stacks", "fjord", "fort", "dam", "viaduct", "beacon", "arch", "spring"))
+    for i in range(365):
+        now = datetime(2026, 1, 1) + timedelta(days=i)
+        calendar = tv.holiday_description(now)
+        for key in tv.PLACES:
+            text = tv.scene_holiday(now, key)
+            assert bool(text) == (bool(calendar) and key in tv.HOLIDAY_ANCHORS)
+            if text:
+                assert tv.HOLIDAY_ANCHORS[key] in text
+                assert "at the edge of the scene" not in text
 
 
 def check_boundaries():
@@ -122,6 +145,7 @@ def check_generation():
 
 if __name__ == "__main__":
     check()
+    check_holidays()
     check_boundaries()
     check_generation()
     print("Weather boundaries, dry runs, outages and successful saves passed")
