@@ -56,7 +56,7 @@ def make_iphone_prompt(now, weather, daily, scene, latitude, longitude, *, base_
     )
     portrait_rules = (
         "\n\nIPHONE PORTRAIT COMPOSITION: Compose specifically for a tall "
-        "vertical 9:19.5 screen. Place small accents below the clock. Keep the main landscape "
+        "vertical 9:19.5 screen. Place any listed accents below the clock where the terrain supports them. Keep the main landscape "
         "elements away from the extreme side edges so they are not visually "
         "cramped on a phone. Use a single continuous scene, not stacked panels. "
         "IPHONE LOCK-SCREEN DEPTH EFFECT: deliberately design a clear, "
