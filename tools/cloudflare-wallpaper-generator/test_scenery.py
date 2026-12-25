@@ -47,6 +47,11 @@ def check():
                             prompt = make(now, w, {}, scene, 50, 36)
                         count += 1
                         assert scene in prompt
+                        assert prompt.startswith(tv.illustration_style(make is phone.make_iphone_prompt))
+                        assert "schematic-painterly landscape concept-art style" in prompt
+                        assert ("LOCK-SCREEN DEPTH EFFECT" in prompt) == (make is phone.make_iphone_prompt)
+                        if key == "mill":
+                            assert "free of road vehicles" in prompt and "wheel tracks" not in prompt
                         edited = tv.edit_prompt(prompt, b"reference")
                         cue = next(line for line in edited.splitlines() if line.startswith("SMALL ACCENTS:"))
                         if "no people, animals or vehicles" not in cue:
@@ -130,6 +135,11 @@ def check_activity():
         _, flags, surface, _ = tv.PLACES[key]
         light = tv.time_description(now, {}, weather, 50, 36)
         return tv.accents(key, flags, surface, weather, light, "summer", now)
+    assert all("r" in tv.PLACES[key][1] for key in tv.TRAFFIC_ROUTES)
+    assert not tv.traffic_allowed("mill", "rb")
+    rain = dict(weather_code=61, precipitation=0.5, temperature_2m=2, cloud_cover=100)
+    for h in range(24):
+        assert not sample("mill", h, minute=41, day=25, weather=rain)
     assert "parked" in sample("plateau", 6)[0]
     assert "leaving" in sample("plateau", 7)[0]
     assert "returning" in sample("plateau", 17)[0]
@@ -150,8 +160,11 @@ def check_activity():
                 for item in items:
                     if "train" in item:
                         assert "t" in flags
-                    if "cyclist" in item or "compact car" in item:
-                        assert "r" in flags
+                    if any(term in item for term in ("cyclist", "car ", "sedan", "hatchback", "parked")):
+                        assert "r" in flags and key in tv.TRAFFIC_ROUTES
+                        assert key not in {"mill", "pier", "fishing", "spit", "oxbow", "oldtown"}
+                    if key == "mill":
+                        assert item.startswith(("one walker on the grassy verge", "one small bird perched", "a small rowing boat"))
                     if "boat" in item or "angler" in item:
                         assert surface in "lsf"
                     if "parked" in item:
@@ -173,7 +186,7 @@ def check_activity():
     print(f"Activity checks passed for all {len(tv.PLACES)} settings and 168 hours each")
 
 
-def check_tv_continuity():
+def check_scene_continuity():
     now = datetime(2026, 12, 25, tzinfo=ZoneInfo("Europe/Kyiv"))
     for hour, visibility, lamp in [(1, 10000, "on"), (7, 10000, "on"),
                                    (8, 10000, "off"), (12, 10000, "off"), (12, 900, "on")]:
@@ -197,12 +210,14 @@ def check_tv_continuity():
                     assert "NIGHT EXPOSURE OVERRIDE" in result
                     assert "No artificial lights." not in result
             phone_prompt = phone.make_iphone_prompt(when, weather, {}, scene, 50, 36)
-            assert "FIXED VIEW:" not in tv.edit_prompt(phone_prompt, b"reference")
-    assert "Remove" in tv.tv_snow_cue(0, {})
-    assert "Melt" in tv.tv_snow_cue(.02, dict(temperature_2m=1, snow_depth_loss_24h=.01))
-    assert "Accumulate" in tv.tv_snow_cue(.02, dict(snowfall=1))
-    assert "footprint" in tv.tv_snow_cue(.02, {})
-    print("TV landmark, visibility, light and snow continuity checks passed")
+            edited = tv.edit_prompt(phone_prompt, b"reference")
+            assert "FIXED VIEW:" in edited and "lighthouse lantern is " + lamp in edited
+            assert "Redraw the sky independently" in edited and "same sheltered hollows" in edited
+    assert "Remove" in tv.snow_cue(0, {})
+    assert "Melt" in tv.snow_cue(.02, dict(temperature_2m=1, snow_depth_loss_24h=.01))
+    assert "Accumulate" in tv.snow_cue(.02, dict(snowfall=1))
+    assert "footprint" in tv.snow_cue(.02, {})
+    print("Shared landmark, visibility, light and snow continuity checks passed")
 
 
 def check_generation():
@@ -348,7 +363,7 @@ if __name__ == "__main__":
     check_holidays()
     check_boundaries()
     check_activity()
-    check_tv_continuity()
+    check_scene_continuity()
     check_generation()
     check_api()
     print("Weather boundaries, dry runs, outages and successful saves passed")
