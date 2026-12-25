@@ -138,27 +138,26 @@ BY_SCENE = {place[-1]: key for key, place in PLACES.items()}
 HISTORY_SIZE = 15
 
 
-STYLE = (
-    "Create a full-screen, highly detailed stylized 2D digital environmental "
-    "illustration for a large television. Match the look of sophisticated "
-    "schematic-painterly landscape concept art: expressive hand-drawn contours, "
-    "carefully constructed organic forms, layered shapes, intricate surface detail, "
-    "visible fine texture and deliberate light-and-shadow design. The image must "
-    "feel illustrated and art-directed, not like a photograph. Build a coherent "
-    "panoramic composition with distinct foreground, middle ground and distant background, atmospheric depth, expressive "
-    "cloud formations and nuanced cinematic natural light. Richly detailed but "
-    "calm enough for a television wallpaper. Give one nearby landform or plant "
-    "a crisp silhouette against a quieter middle distance. Where present and visible, "
-    "draw bark furrows, branching twigs, clusters of needles and individual grass "
-    "blades in the nearest lit areas. Distinguish fractured stone, road grain and "
-    "water reflections with different strokes. Overlap receding planes, easing "
-    "contrast with distance. Describe mountain folds and layered cloud volumes "
-    "only as weather and light allow. Keep shadows dark and mist soft. No sharpening "
-    "halos or uniform grain. Edge-to-edge image. Absolutely no "
-    "photography, no photorealism, no 3D, no CGI, no vector-flat look, no primitive "
-    "geometric shapes, no minimalism, no text, no lettering, no logos, "
-    "no dominant buildings, no frame, no border, no poster and no vignette."
+ILLUSTRATION_STYLE = (
+    "Create a highly detailed stylized 2D digital environmental illustration "
+    "in {composition}. Match the "
+    "sophisticated schematic-painterly landscape concept-art style: expressive "
+    "hand-drawn contours, carefully constructed organic forms, layered shapes, "
+    "intricate surface detail, visible fine texture, and deliberate natural "
+    "light-and-shadow design. Clearly illustrated and art-directed, never a "
+    "photograph. Build one coherent continuous landscape with a strong sense of scale. "
+    "Distinct foreground, middle ground and distant background; atmospheric "
+    "depth; expressive clouds; nuanced natural light. No text, lettering, "
+    "numbers, logos, dominant buildings, borders, frames, collage "
+    "panels, photography, photorealism, 3D, CGI, flat vector art, primitive "
+    "geometric forms, minimalism, or vignette."
 )
+
+
+def illustration_style(portrait):
+    composition = ("a tall portrait composition for an iPhone lock screen" if portrait else
+                   "a wide edge-to-edge panoramic composition for a TV or desktop wallpaper")
+    return ILLUSTRATION_STYLE.format(composition=composition)
 
 
 def http_json(url, timeout=45):
@@ -985,6 +984,9 @@ def scene_layout(key, flags, surface, portrait):
     frame = ("Stack overlapping planes diagonally around a clear central silhouette."
              if portrait else "Lead the eye across the wide frame with asymmetric masses and a quiet opposite flank.")
     parts = [view, frame, f"Place the main motif just {side} of center. Keep foreground on land."]
+    parts.append("Separate a recognizable nearby plant or landform from the middle distance "
+                 "with crisp natural edges and tonal contrast within the available light. "
+                 "Preserve the actual sky and keep the distant view open.")
     if key.startswith("sequoia_"):
         parts.append("Show immense buttressed bases with deeply furrowed rust bark. Evergreen crowns stay green in every season.")
         parts.append("Frame one side with a massive trunk and leave room for sky above the receding trees."
@@ -1002,7 +1004,7 @@ def scene_layout(key, flags, surface, portrait):
     else:
         parts.append("Keep the landscape roadless.")
     if key == "mill":
-        parts.append("Keep a firm yard between the cart road and the landward doorway. "
+        parts.append("Keep the cart road empty of traffic. Keep a firm yard between the cart road and the landward doorway. "
                      "On the opposite wall the wheel meets the pond outlet. "
                      "A narrow millrace passes beneath its lower paddles where water is open.")
     if "t" in flags:
@@ -1025,6 +1027,19 @@ def window_cue(key, now, light):
     if not light.startswith("daylight") and (morning <= now.hour < 9 or 16 <= now.hour < 23):
         return "One small occupied window glows faint warm amber, without lighting the surroundings."
     return "Windows remain unlit, reflecting only the ambient sky."
+
+
+# Road presence alone does not imply a suitable driving surface.
+# Only allow traffic on defined land routes, raised approaches or bridge decks.
+TRAFFIC_ROUTES = {
+    "switchback", "hamlet", "gorge", "plateau", "arch", "timber", "drumlins",
+    "fjord", "vines", "stone", "fuel", "dome", "dam", "birch", "lava",
+    "orchard", "cliffs", "sequoia_road",
+}
+
+
+def traffic_allowed(key, flags):
+    return "r" in flags and key in TRAFFIC_ROUTES
 
 
 def accents(key, flags, surface, weather, light, season, now):
@@ -1056,7 +1071,8 @@ def accents(key, flags, surface, weather, light, season, now):
     travel = f" in the {depth} stretch, {motion}, small in frame"
     items = []
     start, end = (10, 16) if weekend else (7, 18)
-    resident = key in HOMES and "r" in flags and key != "fishing"
+    traffic = traffic_allowed(key, flags)
+    resident = key in HOMES and traffic
     car = random.Random(seed).choice(("grey hatchback", "dark blue estate car", "silver sedan"))
     if resident and (hour < start or hour >= end):
         items.append(f"one {car} parked beside the building on a level landward turnout connected to the road, all four tires on firm ground, lights off")
@@ -1075,7 +1091,7 @@ def accents(key, flags, surface, weather, light, season, now):
                 items.append("one small unlit fishing boat afloat in open water tied at the quay, no wake")
     elif unfrozen and key in ("pier", "mill", "oxbow") and rng.random() < .20:
         items.append("a small rowing boat afloat in open water tied at the bank, no wake")
-    elif "r" in flags and rng.random() < (.62 if rush else .27 if day else .09):
+    elif traffic and rng.random() < (.62 if rush else .27 if day else .09):
         vehicles = ["one compact car"]
         if mild:
             vehicles.append("one cyclist")
@@ -1085,12 +1101,21 @@ def accents(key, flags, surface, weather, light, season, now):
                      ("" if day else ", dim running lights"))
 
     if outdoor and rng.random() < (.34 if weekend else .17) and not any("cyclist" in x for x in items):
-        if unfrozen and key in FRESH_BANKS and hour < 17 and rng.random() < .5:
+        if key == "mill":
+            items.append("one walker on the grassy verge of the foreground path, boots on dry land far from the pond")
+        elif unfrozen and key in FRESH_BANKS and hour < 17 and rng.random() < .5:
             items.append("one angler in seasonal clothing on the dry bank, away from the waterline")
         elif key == "sequoia_trail":
             items.append("one hiker in weather-appropriate clothing with boots on the footpath" + travel)
         else:
-            footing = "on the pedestrian deck" if key == "suspension" else "on safe ground away from traffic and steep edges"
+            if key == "suspension":
+                footing = "on the pedestrian deck"
+            elif "t" in flags:
+                footing = "on a separate path well away from the rails"
+            elif surface != "-":
+                footing = "on a broad dry patch inland with both feet visible, clear of water, cliffs and traffic"
+            else:
+                footing = "on safe ground away from traffic and steep edges"
             items.append("one walker dressed for the weather " + footing + travel)
 
     if len(items) < 2 and dry and wind < 30 and rng.random() < (.56 if twilight else .26 if day else .14):
@@ -1100,6 +1125,8 @@ def accents(key, flags, surface, weather, light, season, now):
                 animal = "one gull in flight gliding low above the shore"
         elif key.startswith("sequoia_"):
             animal = "one mule deer sheltered among the trees, clear of the route"
+        elif key == "mill":
+            animal = "one small bird perched on a low branch above the grassy bank" if day else None
         elif key in HOMES or key in ("station", "fuel"):
             animal = "one cat sitting on the solid landward doorstep by the building door, paws visibly resting on the step"
         elif surface == "h" or key in ("cirque", "lava", "dome", "fort"):
@@ -1115,13 +1142,13 @@ def accents(key, flags, surface, weather, light, season, now):
                 animals.append("a short trail of paw prints in snow")
             animal = rng.choice(animals)
         if animal:
-            if not animal.startswith(("one gull", "two ducks", "one cat")):
+            if not animal.startswith(("one gull", "two ducks", "one cat", "one small bird")):
                 animal += ", on firm land clear of traffic and the waterline" if surface != "-" else ", on firm land clear of traffic"
             items.append(animal + ", small in the middle ground")
     return items
 
 
-def tv_continuity(key, flags, now, weather, light, base_frame):
+def scene_continuity(key, flags, now, weather, light, base_frame):
     """Hold the camera and landmarks steady while the atmosphere changes."""
     daylight = light.startswith(("daylight", "low-angle daylight"))
     dim = "twilight" in light.split(",")[0] or light.startswith("astronomical night")
@@ -1130,6 +1157,9 @@ def tv_continuity(key, flags, now, weather, light, base_frame):
     if "b" in flags:
         fixed += (" Preserve every structure at its original position, scale and silhouette, "
                   "including roofs, openings and attached parts. No additions or demolition.")
+    if key == "mill":
+        fixed += (" Keep the mill wheel attached to the same wall. Reserve the pond for water, "
+                  "reflections and any listed aquatic life or boat. Keep the entire scene free of road vehicles.")
     if key == "beacon":
         fixed += (" One complete slender white lighthouse stands on the headland. "
                   "Retain its full height, narrow windows, gallery railing, glazed lantern "
@@ -1155,11 +1185,12 @@ def tv_continuity(key, flags, now, weather, light, base_frame):
                 "Shape their volume with soft tonal transitions under the current light.")
     if daylight and not poor:
         sky += (" Where visible, separate foliage into muted natural tonal groups, "
-                "with small gaps, fine twig tips and broken bark texture.")
+                "with small gaps, fine twig tips and broken bark texture. Where present, distinguish "
+                "stone seams, road grain and grass blades with fine strokes in lit areas.")
     return "FIXED VIEW: " + fixed + "\nATMOSPHERE: " + sky + "\n", windows
 
 
-def tv_snow_cue(depth, weather):
+def snow_cue(depth, weather):
     if depth <= 0:
         return " Remove any local ground snow inherited from the reference."
     if depth < SNOW_COVER_M:
@@ -1244,15 +1275,11 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
         )
 
     selected = [] if base_frame else accents(key, flags, surface, weather, time_text, season_key, now)
-    continuity = ""
-    if portrait:
-        windows = window_cue(key, now, time_text)
+    continuity, windows = scene_continuity(key, flags, now, weather, time_text, base_frame)
+    if not base_frame:
+        ground += snow_cue(snow_depth, weather)
     else:
-        continuity, windows = tv_continuity(key, flags, now, weather, time_text, base_frame)
-        if not base_frame:
-            ground += tv_snow_cue(snow_depth, weather)
-    if base_frame:
-        framing += " Empty landscape." if portrait else " Empty landscape except for the specified permanent features."
+        framing += " Empty landscape except for the specified permanent features."
         framing += " Leave all routes and surroundings free of people, animals and vehicles."
     print("Scene accents: " + ("; ".join(selected) if selected else "none"))
     objects = ("; ".join(selected) if selected else "no people, animals or vehicles")
@@ -1261,9 +1288,12 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
                     "Use realistic scale and correct surface contact for each pose, no intersecting bodies")
         if surface != "-":
             objects += (". Keep people, land animals and road vehicles off water and ice. "
-                        "Show ground or deck beneath them and a clear gap from the waterline")
+                        "Show firm footing for land subjects with a clear gap from the waterline")
         if any("on the road" in item or "following the road" in item for item in selected):
-            objects += ". Wheels must touch the visible road surface and follow its direction"
+            objects += (". Wheels must touch the visible road surface and follow its direction. "
+                        "Omit the rider or vehicle if a continuous lane wide enough is not visible")
+        if any("parked beside" in item for item in selected):
+            objects += ". Omit the parked vehicle if the turnout is hidden or too small"
     summits = ""
     if "m" in flags:
         summits = ("HIGH SUMMITS: " + SUMMIT_SNOW[now.month]
@@ -1302,8 +1332,9 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
             "rural night viewed by a human eye after dark. "
             + artificial_light
         )
+    detail_flags = flags if traffic_allowed(key, flags) else flags.replace("r", "")
     return (
-        STYLE + "\n\nLANDSCAPE: " + scene + ".\n"
+        illustration_style(portrait) + "\n\nLANDSCAPE: " + scene + ".\n"
         + continuity
         + "COMPOSITION RULES: " + framing + "\n"
         + ("WINDOWS: " + windows + "\n" if windows else "")
@@ -1312,7 +1343,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
         + "LOCAL GROUND: " + ground + "\n"
         + "LIGHTING: " + exposure + "\n"
         + ("WATER SURFACE: " + water + "\n" if water else "")
-        + "LANDSCAPE DETAILS: " + landscape_details(now, weather, time_text, surface, season_key, flags) + "\n"
+        + "LANDSCAPE DETAILS: " + landscape_details(now, weather, time_text, surface, season_key, detail_flags) + "\n"
         + "SEASON: " + season + ".\n"
         + summits
         + ("HOLIDAY CONTEXT: " + holiday_text + "\n" if holiday_text else "")
@@ -1384,11 +1415,11 @@ def edit_prompt(prompt, reference):
         ("CURRENT WEATHER:", "TIME AND LIGHT:", "LOCAL GROUND:", "WINDOWS:", "SMALL ACCENTS:"))]
     if "\nFIXED VIEW: " in prompt:
         fixed = [line for line in prompt.splitlines() if line.startswith(("FIXED VIEW:", "ATMOSPHERE:"))]
-        return ("Edit image 0 from the exact same camera and crop. Preserve the drawing style.\n"
+        return ("Edit image 0 from the exact same camera and crop. Apply the specified illustration style.\n"
                 + "\n".join(fixed + cues) + "\n"
                 "Relight all surfaces, shadows and reflections for the current time. "
                 "Match ground cover to LOCAL GROUND. Erase all previous people, animals, "
-                "cars, boats and trains. Use only listed accents where supported.\n"
+                "and vehicles. Use only listed accents where supported.\n"
                 + "\n".join(line for line in prompt.splitlines() if line not in fixed + cues))
     return ("Edit image 0. Keep the exact viewpoint, framing, horizon, terrain contours, "
             "shoreline and permanent structures wherever present. Preserve the drawing style. "
