@@ -47,6 +47,14 @@ def check():
                             prompt = make(now, w, {}, scene, 50, 36)
                         count += 1
                         assert scene in prompt
+                        edited = tv.edit_prompt(prompt, b"reference")
+                        cue = next(line for line in edited.splitlines() if line.startswith("SMALL ACCENTS:"))
+                        if "no people, animals or vehicles" not in cue:
+                            assert "Omit any subject" in cue
+                            if surface != "-":
+                                assert "off water and ice" in cue
+                            if "following the road" in cue or "on the road" in cue:
+                                assert "Wheels must touch" in cue
                         if key == "sequoia_valley":
                             assert "straight weathered plank footbridge" in prompt
                             assert "low flat timber deck" in prompt
@@ -146,12 +154,22 @@ def check_activity():
                         assert "r" in flags
                     if "boat" in item or "angler" in item:
                         assert surface in "lsf"
+                    if "parked" in item:
+                        assert "connected to the road" in item and "four tires" in item
+                    if "cat " in item:
+                        assert "landward doorstep" in item and "paws" in item
+                    if "ducks" in item or "boat" in item:
+                        assert "open liquid water" in item or "afloat in open water" in item
+                    if any(word in item.split() for word in ("fox", "hare", "deer", "goat")):
+                        assert "on firm land" in item
                     seen.update(item.split())
         for make in (tv.make_prompt, phone.make_iphone_prompt):
             with redirect_stdout(StringIO()):
                 base = make(start, w, {}, scene, 50, 36, base_frame=True)
             assert "SMALL ACCENTS: no people, animals or vehicles" in base
-    assert {"train", "cyclist", "motorcyclist", "angler", "fox", "ducks", "gull", "walker", "hiker", "mule"} <= seen
+            if key == "mill":
+                assert "millrace" in base and "firm yard" in base
+    assert {"cat", "train", "cyclist", "motorcyclist", "angler", "fox", "ducks", "gull", "walker", "hiker", "mule"} <= seen
     print(f"Activity checks passed for all {len(tv.PLACES)} settings and 168 hours each")
 
 
