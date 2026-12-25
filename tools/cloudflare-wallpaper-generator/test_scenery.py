@@ -51,11 +51,12 @@ def check():
                         assert "schematic-painterly landscape concept-art style" in prompt
                         assert ("LOCK-SCREEN DEPTH EFFECT" in prompt) == (make is phone.make_iphone_prompt)
                         if key == "mill":
-                            assert "free of road vehicles" in prompt and "wheel tracks" not in prompt
+                            assert "free of road vehicles" not in prompt and "empty of traffic" not in prompt
+                            assert "raised grassy verge" in prompt
                         edited = tv.edit_prompt(prompt, b"reference")
                         cue = next(line for line in edited.splitlines() if line.startswith("SMALL ACCENTS:"))
                         if "no people, animals or vehicles" not in cue:
-                            assert "Omit any subject" in cue
+                            assert "Omit a subject only" in cue
                             if surface != "-":
                                 assert "off water and ice" in cue
                             if "following the road" in cue or "on the road" in cue:
@@ -136,10 +137,15 @@ def check_activity():
         light = tv.time_description(now, {}, weather, 50, 36)
         return tv.accents(key, flags, surface, weather, light, "summer", now)
     assert all("r" in tv.PLACES[key][1] for key in tv.TRAFFIC_ROUTES)
-    assert not tv.traffic_allowed("mill", "rb")
+    assert tv.traffic_allowed("mill", "rb")
     rain = dict(weather_code=61, precipitation=0.5, temperature_2m=2, cloud_cover=100)
     for h in range(24):
-        assert not sample("mill", h, minute=41, day=25, weather=rain)
+        items = sample("mill", h, minute=41, day=25, weather=rain)
+        if h < 7 or h >= 18:
+            assert "parked" in items[0] and "landward wall" in items[0]
+        elif h in (7, 17):
+            assert "visible cart road" in items[0]
+        assert all("grass" in item for item in items)
     assert "parked" in sample("plateau", 6)[0]
     assert "leaving" in sample("plateau", 7)[0]
     assert "returning" in sample("plateau", 17)[0]
@@ -162,9 +168,9 @@ def check_activity():
                         assert "t" in flags
                     if any(term in item for term in ("cyclist", "car ", "sedan", "hatchback", "parked")):
                         assert "r" in flags and key in tv.TRAFFIC_ROUTES
-                        assert key not in {"mill", "pier", "fishing", "spit", "oxbow", "oldtown"}
+                        assert key not in {"pier", "fishing", "spit", "oxbow", "oldtown"}
                     if key == "mill":
-                        assert item.startswith(("one walker on the grassy verge", "one small bird perched", "a small rowing boat"))
+                        assert any(x in item for x in ("grassy verge", "bird perched", "rowing boat", "landward doorstep", "landward wall", "visible cart road"))
                     if "boat" in item or "angler" in item:
                         assert surface in "lsf"
                     if "parked" in item:
@@ -271,7 +277,7 @@ def check_generation():
                     tv.fetch_weather.return_value = (now + timedelta(hours=step), *result[1:])
                     module.main()
                     assert generate.call_args.args[-1] == ref
-                    assert "Erase all previous" in generate.call_args.args[0]
+                    assert "Follow SMALL ACCENTS" in generate.call_args.args[0]
                     assert "Empty landscape" not in generate.call_args.args[0]
                     assert (out / ".daily-scene.json").read_bytes() == snapshot
                     assert tv.recent_places(history) == [key]
