@@ -52,11 +52,18 @@ def check():
                         assert ("LOCK-SCREEN DEPTH EFFECT" in prompt) == (make is phone.make_iphone_prompt)
                         if key == "mill":
                             assert "free of road vehicles" not in prompt and "empty of traffic" not in prompt
-                            assert "raised grassy verge" in prompt
+                            assert "visible cart road" in prompt
                         edited = tv.edit_prompt(prompt, b"reference")
                         cue = next(line for line in edited.splitlines() if line.startswith("SMALL ACCENTS:"))
                         if "no people, animals or vehicles" not in cue:
-                            assert "Omit a subject only" in cue
+                            assert "shift along the same surface" in cue
+                            assert "contact shadows" in cue
+                            if "afloat" in cue:
+                                assert "waterline meets the hull" in cue
+                            if "train" in cue:
+                                assert "wheelsets on both rails" in cue
+                            if "parked" in cue:
+                                assert tv.parking_support(key) in cue
                             if surface != "-":
                                 assert "off water and ice" in cue
                             if "following the road" in cue or "on the road" in cue:
@@ -136,8 +143,7 @@ def check_activity():
         _, flags, surface, _ = tv.PLACES[key]
         light = tv.time_description(now, {}, weather, 50, 36)
         return tv.accents(key, flags, surface, weather, light, "summer", now)
-    assert all("r" in tv.PLACES[key][1] for key in tv.TRAFFIC_ROUTES)
-    assert tv.traffic_allowed("mill", "rb")
+    roads_seen = set()
     rain = dict(weather_code=61, precipitation=0.5, temperature_2m=2, cloud_cover=100)
     for h in range(24):
         items = sample("mill", h, minute=41, day=25, weather=rain)
@@ -167,8 +173,12 @@ def check_activity():
                     if "train" in item:
                         assert "t" in flags
                     if any(term in item for term in ("cyclist", "car ", "sedan", "hatchback", "parked")):
-                        assert "r" in flags and key in tv.TRAFFIC_ROUTES
-                        assert key not in {"pier", "fishing", "spit", "oxbow", "oldtown"}
+                        assert "r" in flags
+                        if "parked" not in item:
+                            roads_seen.add(key)
+                            assert tv.road_support(key, surface) in item
+                        else:
+                            assert key in tv.HOMES and tv.parking_support(key) in item
                     if key == "mill":
                         assert any(x in item for x in ("grassy verge", "bird perched", "rowing boat", "landward doorstep", "landward wall", "visible cart road"))
                     if "boat" in item or "angler" in item:
@@ -186,8 +196,12 @@ def check_activity():
             with redirect_stdout(StringIO()):
                 base = make(start, w, {}, scene, 50, 36, base_frame=True)
             assert "SMALL ACCENTS: no people, animals or vehicles" in base
+            assert ("Route geometry:" in base) == ("r" in flags)
+            if "r" in flags:
+                assert tv.road_support(key, surface) in base
             if key == "mill":
-                assert "millrace" in base and "firm yard" in base
+                assert "raised grassy verge" in base and "millrace" in base and "firm yard" in base
+    assert roads_seen == {key for key, (_, flags, _, _) in tv.PLACES.items() if "r" in flags}
     assert {"cat", "train", "cyclist", "motorcyclist", "angler", "fox", "ducks", "gull", "walker", "hiker", "mule"} <= seen
     print(f"Activity checks passed for all {len(tv.PLACES)} settings and 168 hours each")
 
