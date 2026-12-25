@@ -1004,7 +1004,7 @@ def scene_layout(key, flags, surface, portrait):
     else:
         parts.append("Keep the landscape roadless.")
     if key == "mill":
-        parts.append("Keep the cart road empty of traffic. Keep a firm yard between the cart road and the landward doorway. "
+        parts.append("The cart road stays on one bank and widens into a firm yard beside the landward entrance. A raised grassy verge separates this yard from the pond. "
                      "On the opposite wall the wheel meets the pond outlet. "
                      "A narrow millrace passes beneath its lower paddles where water is open.")
     if "t" in flags:
@@ -1034,7 +1034,7 @@ def window_cue(key, now, light):
 TRAFFIC_ROUTES = {
     "switchback", "hamlet", "gorge", "plateau", "arch", "timber", "drumlins",
     "fjord", "vines", "stone", "fuel", "dome", "dam", "birch", "lava",
-    "orchard", "cliffs", "sequoia_road",
+    "orchard", "cliffs", "sequoia_road", "mill",
 }
 
 
@@ -1100,6 +1100,12 @@ def accents(key, flags, surface, weather, light, season, now):
         items.append(rng.choice(vehicles) + " following the road" + travel +
                      ("" if day else ", dim running lights"))
 
+    if key == "mill" and items and "boat" not in items[0]:
+        if "parked" in items[0]:
+            items[0] += ", parallel to the landward wall in the yard, grass visible between tires and pond"
+        else:
+            items[0] += ", aligned with the visible cart road on the same bank, grass between wheels and pond"
+
     if outdoor and rng.random() < (.34 if weekend else .17) and not any("cyclist" in x for x in items):
         if key == "mill":
             items.append("one walker on the grassy verge of the foreground path, boots on dry land far from the pond")
@@ -1126,7 +1132,10 @@ def accents(key, flags, surface, weather, light, season, now):
         elif key.startswith("sequoia_"):
             animal = "one mule deer sheltered among the trees, clear of the route"
         elif key == "mill":
-            animal = "one small bird perched on a low branch above the grassy bank" if day else None
+            if day and rng.random() < .5:
+                animal = "one small bird perched on a low branch above the grassy bank"
+            else:
+                animal = "one cat on the landward doorstep, paws resting on the solid step by the entrance"
         elif key in HOMES or key in ("station", "fuel"):
             animal = "one cat sitting on the solid landward doorstep by the building door, paws visibly resting on the step"
         elif surface == "h" or key in ("cirque", "lava", "dome", "fort"):
@@ -1159,7 +1168,7 @@ def scene_continuity(key, flags, now, weather, light, base_frame):
                   "including roofs, openings and attached parts. No additions or demolition.")
     if key == "mill":
         fixed += (" Keep the mill wheel attached to the same wall. Reserve the pond for water, "
-                  "reflections and any listed aquatic life or boat. Keep the entire scene free of road vehicles.")
+                  "reflections and any listed aquatic life or boat. The entrance and yard are on the inland side.")
     if key == "beacon":
         fixed += (" One complete slender white lighthouse stands on the headland. "
                   "Retain its full height, narrow windows, gallery railing, glazed lantern "
@@ -1284,7 +1293,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
     print("Scene accents: " + ("; ".join(selected) if selected else "none"))
     objects = ("; ".join(selected) if selected else "no people, animals or vehicles")
     if selected:
-        objects += (". Use only existing suitable surfaces. Omit any subject that cannot fit. "
+        objects += (". Use only existing suitable surfaces. Choose a fitting spot on the specified surface first. Omit a subject only if that surface is unavailable. "
                     "Use realistic scale and correct surface contact for each pose, no intersecting bodies")
         if surface != "-":
             objects += (". Keep people, land animals and road vehicles off water and ice. "
@@ -1339,7 +1348,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
         + "COMPOSITION RULES: " + framing + "\n"
         + ("WINDOWS: " + windows + "\n" if windows else "")
         + "SMALL ACCENTS: " + objects + ". At most one instance of each listed group, secondary to the landscape. "
-        "No extra subjects, crowds, traffic, signs or lettering.\n"
+        "Keep the rest of the landscape uncluttered, without signs or lettering.\n"
         + "LOCAL GROUND: " + ground + "\n"
         + "LIGHTING: " + exposure + "\n"
         + ("WATER SURFACE: " + water + "\n" if water else "")
@@ -1418,12 +1427,12 @@ def edit_prompt(prompt, reference):
         return ("Edit image 0 from the exact same camera and crop. Apply the specified illustration style.\n"
                 + "\n".join(fixed + cues) + "\n"
                 "Relight all surfaces, shadows and reflections for the current time. "
-                "Match ground cover to LOCAL GROUND. Erase all previous people, animals, "
-                "and vehicles. Use only listed accents where supported.\n"
+                "Match ground cover to LOCAL GROUND. Follow SMALL ACCENTS for the current subjects "
+                "and their placement on existing terrain.\n"
                 + "\n".join(line for line in prompt.splitlines() if line not in fixed + cues))
     return ("Edit image 0. Keep the exact viewpoint, framing, horizon, terrain contours, "
             "shoreline and permanent structures wherever present. Preserve the drawing style. "
-            "Erase all previous people, animals, cars, boats and trains. Use only listed accents that fit the existing terrain. Omit any without suitable support. "
+            "Follow SMALL ACCENTS for the current subjects and their placement on existing terrain. "
             "Replace the original lighting, sky, weather, snow and temporary subjects "
             "with today's current conditions below. Relight the entire scene, including "
             "shadows and reflections. Do not copy the original time of day.\n"
