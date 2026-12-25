@@ -20,22 +20,6 @@ WIDTH = 888
 HEIGHT = 1920
 RETAIN_IMAGES = 8
 
-IPHONE_STYLE = (
-    "Create a highly detailed stylized 2D digital environmental illustration "
-    "in a tall portrait composition for an iPhone lock screen. Match the "
-    "sophisticated schematic-painterly landscape concept-art style: expressive "
-    "hand-drawn contours, carefully constructed organic forms, layered shapes, "
-    "intricate surface detail, visible fine texture, and deliberate natural "
-    "light-and-shadow design. Clearly illustrated and art-directed, never a "
-    "photograph. Build one coherent continuous landscape with a strong sense of scale. "
-    "Distinct foreground, middle ground and distant background; atmospheric "
-    "depth; expressive clouds; nuanced natural light. No text, lettering, "
-    "numbers, logos, dominant buildings, borders, frames, collage "
-    "panels, photography, photorealism, 3D, CGI, flat vector art, primitive "
-    "geometric forms, minimalism, or vignette."
-)
-
-
 QUIET_EXIT = 75  # Tell the monitor to keep its previous successful baseline.
 
 
@@ -70,10 +54,6 @@ def make_iphone_prompt(now, weather, daily, scene, latitude, longitude, *, base_
     base = gen.make_prompt(
         now, weather, daily, scene, latitude=latitude, longitude=longitude, portrait=True, base_frame=base_frame
     )
-    marker = "\n\nLANDSCAPE:"
-    if marker not in base:
-        raise RuntimeError("Unexpected base prompt format; refusing to generate.")
-    _, weather_context = base.split(marker, 1)
     portrait_rules = (
         "\n\nIPHONE PORTRAIT COMPOSITION: Compose specifically for a tall "
         "vertical 9:19.5 screen. Place small accents below the clock. Keep the main landscape "
@@ -105,7 +85,7 @@ def make_iphone_prompt(now, weather, daily, scene, latitude, longitude, *, base_
         "NIGHT EXPOSURE: retain the existing weather- and moon-dependent night "
         "lighting rules exactly; do not brighten the scene for phone visibility."
     )
-    return IPHONE_STYLE + marker + weather_context + portrait_rules
+    return base + portrait_rules
 
 
 def publish(image_bytes, outdir, timestamp):
