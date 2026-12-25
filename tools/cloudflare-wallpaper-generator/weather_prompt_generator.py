@@ -1121,6 +1121,57 @@ def accents(key, flags, surface, weather, light, season, now):
     return items
 
 
+def tv_continuity(key, flags, now, weather, light, base_frame):
+    """Hold the camera and landmarks steady while the atmosphere changes."""
+    daylight = light.startswith(("daylight", "low-angle daylight"))
+    dim = "twilight" in light.split(",")[0] or light.startswith("astronomical night")
+    poor = low_visibility(weather)
+    fixed = "Keep the horizon, terrain, shoreline, routes and tree positions fixed."
+    if "b" in flags:
+        fixed += (" Preserve every structure at its original position, scale and silhouette, "
+                  "including roofs, openings and attached parts. No additions or demolition.")
+    if key == "beacon":
+        fixed += (" One complete slender white lighthouse stands on the headland. "
+                  "Retain its full height, narrow windows, gallery railing, glazed lantern "
+                  "and dark cap even when unlit.")
+        windows = ("The lighthouse lantern is on, a small warm point softened by haze where present. "
+                   "Keep the tower and coast dark outside that light at night." if dim or poor else
+                   "The lighthouse lantern is off. Its glass reflects the sky without glow or beam.")
+    elif key in HOMES:
+        windows = window_cue(key, now, "daylight" if daylight and not poor else "dim")
+    elif key in {"pier", "harbour", "station", "fuel", "castle"}:
+        windows = ("One dim window or entrance lamp only." if (dim or poor) and 6 <= now.hour < 23
+                   else "Keep windows and exterior lamps unlit.")
+    else:
+        windows = ""
+
+    sky = ("Let the forecast determine the entire sky. " if base_frame else
+           "Redraw the sky independently of the reference cloud silhouettes. ")
+    cloud = _number(weather, "cloud_cover")
+    if poor:
+        sky += "Obscure distant detail according to visibility."
+    elif cloud is not None and cloud > 0:
+        sky += ("Vary the contours and spacing of cloud layers with the wind. "
+                "Shape their volume with soft tonal transitions under the current light.")
+    if daylight and not poor:
+        sky += (" Where visible, separate foliage into muted natural tonal groups, "
+                "with small gaps, fine twig tips and broken bark texture.")
+    return "FIXED VIEW: " + fixed + "\nATMOSPHERE: " + sky + "\n", windows
+
+
+def tv_snow_cue(depth, weather):
+    if depth <= 0:
+        return " Remove any local ground snow inherited from the reference."
+    if depth < SNOW_COVER_M:
+        return (" Keep tiny traces in the same sheltered hollows at the foot of rocks "
+                "or vegetation. Keep open ground bare.")
+    if (weather.get("snowfall") or 0) > 0:
+        return " Accumulate fresh snow over existing patches to the specified depth."
+    if (weather.get("snow_depth_loss_24h") or 0) > 0 and (weather.get("temperature_2m") or 0) > 0:
+        return " Melt exposed edges first, retaining snow longer in the same shaded hollows."
+    return " Keep the footprint of settled snow consistent wherever the depth allows."
+
+
 def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, portrait=False, base_frame=False):
     key = BY_SCENE[scene]
     _, flags, surface, _ = PLACES[key]
@@ -1193,9 +1244,16 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
         )
 
     selected = [] if base_frame else accents(key, flags, surface, weather, time_text, season_key, now)
-    windows = window_cue(key, now, time_text)
+    continuity = ""
+    if portrait:
+        windows = window_cue(key, now, time_text)
+    else:
+        continuity, windows = tv_continuity(key, flags, now, weather, time_text, base_frame)
+        if not base_frame:
+            ground += tv_snow_cue(snow_depth, weather)
     if base_frame:
-        framing += " Empty landscape. Leave all routes and surroundings free of people, animals and vehicles."
+        framing += " Empty landscape." if portrait else " Empty landscape except for the specified permanent features."
+        framing += " Leave all routes and surroundings free of people, animals and vehicles."
     print("Scene accents: " + ("; ".join(selected) if selected else "none"))
     objects = ("; ".join(selected) if selected else "no people, animals or vehicles")
     if selected:
@@ -1246,6 +1304,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
         )
     return (
         STYLE + "\n\nLANDSCAPE: " + scene + ".\n"
+        + continuity
         + "COMPOSITION RULES: " + framing + "\n"
         + ("WINDOWS: " + windows + "\n" if windows else "")
         + "SMALL ACCENTS: " + objects + ". At most one instance of each listed group, secondary to the landscape. "
@@ -1323,6 +1382,14 @@ def edit_prompt(prompt, reference):
     # Lead with the changes so the model can relight even a very dark first frame.
     cues = [line for line in prompt.splitlines() if line.startswith(
         ("CURRENT WEATHER:", "TIME AND LIGHT:", "LOCAL GROUND:", "WINDOWS:", "SMALL ACCENTS:"))]
+    if "\nFIXED VIEW: " in prompt:
+        fixed = [line for line in prompt.splitlines() if line.startswith(("FIXED VIEW:", "ATMOSPHERE:"))]
+        return ("Edit image 0 from the exact same camera and crop. Preserve the drawing style.\n"
+                + "\n".join(fixed + cues) + "\n"
+                "Relight all surfaces, shadows and reflections for the current time. "
+                "Match ground cover to LOCAL GROUND. Erase all previous people, animals, "
+                "cars, boats and trains. Use only listed accents where supported.\n"
+                + "\n".join(line for line in prompt.splitlines() if line not in fixed + cues))
     return ("Edit image 0. Keep the exact viewpoint, framing, horizon, terrain contours, "
             "shoreline and permanent structures wherever present. Preserve the drawing style. "
             "Erase all previous people, animals, cars, boats and trains. Use only listed accents that fit the existing terrain. Omit any without suitable support. "
