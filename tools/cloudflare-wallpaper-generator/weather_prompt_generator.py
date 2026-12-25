@@ -994,6 +994,10 @@ def scene_layout(key, flags, surface, portrait):
             parts.append("Keep the route on solid ground separated from the shore by a visible verge.")
     else:
         parts.append("Keep the landscape roadless.")
+    if key == "mill":
+        parts.append("Keep a firm yard between the cart road and the landward doorway. "
+                     "On the opposite wall the wheel meets the pond outlet. "
+                     "A narrow millrace passes beneath its lower paddles where water is open.")
     if "t" in flags:
         parts.append("Two parallel rails on one continuous track, sleepers narrowing with distance.")
     if surface != "-":
@@ -1048,22 +1052,22 @@ def accents(key, flags, surface, weather, light, season, now):
     resident = key in HOMES and "r" in flags and key != "fishing"
     car = random.Random(seed).choice(("grey hatchback", "dark blue estate car", "silver sedan"))
     if resident and (hour < start or hour >= end):
-        items.append(f"one {car} parked on solid ground beside the existing building, clear of the road, lights off")
+        items.append(f"one {car} parked beside the building on a level landward turnout connected to the road, all four tires on firm ground, lights off")
     elif resident and hour in (start, end-1):
         route = "leaving the building" if hour == start else "returning to the building"
         items.append(f"one {car} on the road {route}, in the {depth} stretch" +
                      ("" if day else ", dim running lights"))
     elif "t" in flags:
         if 5 <= hour < 23 and rng.random() < (.68 if rush else .30):
-            items.append("a short regional train on the rails" + travel + ("" if day else ", tiny marker lights"))
+            items.append("a short regional train with wheels aligned on the rails" + travel + ("" if day else ", tiny marker lights"))
     elif key in ("harbour", "fishing"):
         if wind < 25 and dry and rng.random() < .50:
             if day and 6 <= hour < 17:
-                items.append("one small fishing boat crossing the basin" + travel + ", a fine wake")
+                items.append("one small fishing boat afloat in open water crossing the basin" + travel + ", a fine wake")
             else:
-                items.append("one small unlit fishing boat tied at the quay, no wake")
+                items.append("one small unlit fishing boat afloat in open water tied at the quay, no wake")
     elif unfrozen and key in ("pier", "mill", "oxbow") and rng.random() < .20:
-        items.append("a small rowing boat tied at the bank, no wake")
+        items.append("a small rowing boat afloat in open water tied at the bank, no wake")
     elif "r" in flags and rng.random() < (.62 if rush else .27 if day else .09):
         vehicles = ["one compact car"]
         if mild:
@@ -1077,26 +1081,25 @@ def accents(key, flags, surface, weather, light, season, now):
         if unfrozen and key in FRESH_BANKS and hour < 17 and rng.random() < .5:
             items.append("one angler in seasonal clothing on the dry bank, away from the waterline")
         elif key == "sequoia_trail":
-            items.append("one hiker in weather-appropriate clothing following the footpath" + travel)
+            items.append("one hiker in weather-appropriate clothing with boots on the footpath" + travel)
         else:
             footing = "on the pedestrian deck" if key == "suspension" else "on safe ground away from traffic and steep edges"
             items.append("one walker dressed for the weather " + footing + travel)
 
     if len(items) < 2 and dry and wind < 30 and rng.random() < (.56 if twilight else .26 if day else .14):
-        side = ("left", "center", "right")[stage if toward else 2-stage]
         animal = None
         if surface == "s":
             if day or twilight:
-                animal = "one gull gliding low above the shore"
+                animal = "one gull in flight gliding low above the shore"
         elif key.startswith("sequoia_"):
             animal = "one mule deer sheltered among the trees, clear of the route"
         elif key in HOMES or key in ("station", "fuel"):
-            animal = "one cat close to the building"
+            animal = "one cat sitting on the solid landward doorstep by the building door, paws visibly resting on the step"
         elif surface == "h" or key in ("cirque", "lava", "dome", "fort"):
             if day or twilight:
                 animal = "a single mountain goat on solid rock"
         elif unfrozen and key in FRESH_BANKS:
-            animal = "two ducks swimming near the bank, small wakes"
+            animal = "two ducks swimming in open liquid water near the bank, small wakes"
         elif key not in ("suspension", "viaduct", "dam", "arch"):
             animals = ["a fox slipping behind cover", "a hare on the grassy margin"]
             if twilight:
@@ -1105,7 +1108,9 @@ def accents(key, flags, surface, weather, light, season, now):
                 animals.append("a short trail of paw prints in snow")
             animal = rng.choice(animals)
         if animal:
-            items.append(animal + f", small in the {side} middle ground")
+            if not animal.startswith(("one gull", "two ducks", "one cat")):
+                animal += ", on firm land clear of traffic and the waterline" if surface != "-" else ", on firm land clear of traffic"
+            items.append(animal + ", small in the middle ground")
     return items
 
 
@@ -1186,6 +1191,14 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
         framing += " Empty landscape. Leave all routes and surroundings free of people, animals and vehicles."
     print("Scene accents: " + ("; ".join(selected) if selected else "none"))
     objects = ("; ".join(selected) if selected else "no people, animals or vehicles")
+    if selected:
+        objects += (". Use only existing suitable surfaces. Omit any subject that cannot fit. "
+                    "Use realistic scale and correct surface contact for each pose, no intersecting bodies")
+        if surface != "-":
+            objects += (". Keep people, land animals and road vehicles off water and ice. "
+                        "Show ground or deck beneath them and a clear gap from the waterline")
+        if any("on the road" in item or "following the road" in item for item in selected):
+            objects += ". Wheels must touch the visible road surface and follow its direction"
     summits = ""
     if "m" in flags:
         summits = ("HIGH SUMMITS: " + SUMMIT_SNOW[now.month]
@@ -1228,7 +1241,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
         STYLE + "\n\nLANDSCAPE: " + scene + ".\n"
         + "COMPOSITION RULES: " + framing + "\n"
         + ("WINDOWS: " + windows + "\n" if windows else "")
-        + "SMALL ACCENTS: " + objects + ". Include each once at realistic scale, secondary to the landscape. "
+        + "SMALL ACCENTS: " + objects + ". At most one instance of each listed group, secondary to the landscape. "
         "No extra subjects, crowds, traffic, signs or lettering.\n"
         + "LOCAL GROUND: " + ground + "\n"
         + "LIGHTING: " + exposure + "\n"
@@ -1305,7 +1318,7 @@ def edit_prompt(prompt, reference):
         ("CURRENT WEATHER:", "TIME AND LIGHT:", "LOCAL GROUND:", "WINDOWS:", "SMALL ACCENTS:"))]
     return ("Edit image 0. Keep the exact viewpoint, framing, horizon, terrain contours, "
             "shoreline and permanent structures wherever present. Preserve the drawing style. "
-            "Erase all previous people, animals, cars, boats and trains. Show only this frame’s listed small accents, once each. "
+            "Erase all previous people, animals, cars, boats and trains. Use only listed accents that fit the existing terrain. Omit any without suitable support. "
             "Replace the original lighting, sky, weather, snow and temporary subjects "
             "with today's current conditions below. Relight the entire scene, including "
             "shadows and reflections. Do not copy the original time of day.\n"
