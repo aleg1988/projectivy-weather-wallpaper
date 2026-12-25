@@ -173,6 +173,38 @@ def check_activity():
     print(f"Activity checks passed for all {len(tv.PLACES)} settings and 168 hours each")
 
 
+def check_tv_continuity():
+    now = datetime(2026, 12, 25, tzinfo=ZoneInfo("Europe/Kyiv"))
+    for hour, visibility, lamp in [(1, 10000, "on"), (7, 10000, "on"),
+                                   (8, 10000, "off"), (12, 10000, "off"), (12, 900, "on")]:
+        when = now.replace(hour=hour)
+        weather = dict(weather_code=3, cloud_cover=100, temperature_2m=2,
+                       visibility=visibility, landscape_snow_m=.005)
+        scene = tv.PLACES["beacon"][-1]
+        with redirect_stdout(StringIO()):
+            for base in (True, False):
+                prompt = tv.make_prompt(when, weather, {}, scene, 50, 36, base_frame=base)
+                result = tv.edit_prompt(prompt, None if base else b"reference")
+                assert result.count("FIXED VIEW:") == 1
+                assert "Retain its full height" in result
+                assert "lighthouse lantern is " + lamp in result
+                assert "Only one faint warm window" not in result
+                if not base:
+                    assert result.index("FIXED VIEW:") < result.index("CURRENT WEATHER:")
+                    assert "same sheltered hollows" in result
+                    assert "Redraw the sky independently" in result
+                if hour == 1:
+                    assert "NIGHT EXPOSURE OVERRIDE" in result
+                    assert "No artificial lights." not in result
+            phone_prompt = phone.make_iphone_prompt(when, weather, {}, scene, 50, 36)
+            assert "FIXED VIEW:" not in tv.edit_prompt(phone_prompt, b"reference")
+    assert "Remove" in tv.tv_snow_cue(0, {})
+    assert "Melt" in tv.tv_snow_cue(.02, dict(temperature_2m=1, snow_depth_loss_24h=.01))
+    assert "Accumulate" in tv.tv_snow_cue(.02, dict(snowfall=1))
+    assert "footprint" in tv.tv_snow_cue(.02, {})
+    print("TV landmark, visibility, light and snow continuity checks passed")
+
+
 def check_generation():
     import sys
     from io import BytesIO
@@ -316,6 +348,7 @@ if __name__ == "__main__":
     check_holidays()
     check_boundaries()
     check_activity()
+    check_tv_continuity()
     check_generation()
     check_api()
     print("Weather boundaries, dry runs, outages and successful saves passed")
