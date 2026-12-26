@@ -102,7 +102,7 @@ PLACES = {
     "drumlins": ("fields", "r", "-", "a country road cresting rolling low hills between hedgerows, a single old elm marking the bend"),
     "ranger": ("forest", "mb", "f", "a small ranger station below a stepped waterfall in a mountain forest, spray caught between basalt shelves"),
     "beacon": ("coast", "b", "s", "a slender white lighthouse on a low rocky headland, bands of sea beyond tide pools and wind-shaped pines"),
-    "fishing": ("village", "mrb", "s", "a quay road curving around a fishing hamlet, timber sheds on pilings below steep coastal mountains"),
+    "fishing": ("village", "mrb", "s", "a gravel lane winding inland behind a fishing hamlet, timber sheds on stone foundations above a rocky beach below steep coastal mountains"),
     "fjord": ("coast", "mr", "s", "a cliff road above a Norwegian fjord, overlapping mountain spurs narrowing the sea inlet to a distant slit"),
     "harbour": ("coast", "b", "s", "a small sheltered harbour seen across an old breakwater, a few mooring posts and a sail loft beside the tidal basin"),
     "stacks": ("rock", "m", "s", "a rugged coast beneath a mountain range, sea stacks rising beyond a foreground shelf of dark layered rock"),
@@ -844,7 +844,7 @@ HOLIDAY_ANCHORS = {
     "plateau": "the shepherd hut doorway",
     "pier": "the boathouse entrance",
     "ranger": "the ranger station porch",
-    "fishing": "one timber shed doorway on the quay",
+    "fishing": "one timber shed doorway facing the village lane",
     "harbour": "the sail loft entrance",
     "oldtown": "one riverside house entrance",
     "mill": "the mill doorway",
@@ -993,23 +993,10 @@ def scene_layout(key, flags, surface, portrait, base_frame=False):
             parts.append("Muted natural colors, irregular banks, low flat timber deck on logs. Avoid arches, ornamental rails, turquoise water and postcard symmetry.")
     if "m" not in flags:
         parts.append("Keep the local lowland skyline, without alpine peaks.")
-    if "r" in flags:
-        parts.append("One continuous road in perspective, its surface suited to the setting.")
-        parts.append("Route geometry: " + road_support(key, surface) + ".")
-        if key in ROAD_DECKS:
-            parts.append("Connect the road at both ends of the crossing, with a solid deck above the water.")
-        elif surface != "-":
-            parts.append("Keep the route on solid ground separated from the shore by a visible verge.")
-    else:
-        parts.append("Keep the landscape roadless.")
     if base_frame and key == "mill":
         parts.append("The cart road stays on one bank and widens into a firm yard beside the landward entrance. A raised grassy verge separates this yard from the pond. "
                      "On the opposite wall the wheel meets the pond outlet. "
                      "A narrow millrace passes beneath its lower paddles where water is open.")
-    if key == "pier":
-        parts.append("A narrow pedestrian jetty projects into the pond. A grassy bank separates it from the sandy road.")
-    if "t" in flags:
-        parts.append("Two parallel rails on one continuous track, sleepers narrowing with distance.")
     if surface != "-":
         parts.append("Keep the connected water features off-center, roughly 10–20% of the frame in total.")
     if "b" not in flags:
@@ -1048,6 +1035,34 @@ def road_support(key, surface):
     if surface != "-":
         return "the landward lane with a continuous strip of solid bank between road and water"
     return "the visible lane between its verges, following its bends and slope"
+
+
+def route_geometry(key, flags, surface):
+    """Keep structural cues in FIXED VIEW even when an edit skips camera directions."""
+    parts = []
+    if "r" in flags:
+        parts.append("Route geometry: one continuous unbranched road, " + road_support(key, surface) + ".")
+        if key in ROAD_DECKS:
+            parts.append("Both ends meet solid banks at road level, with continuous approaches.")
+        elif key != "station":
+            parts.append("Both edges follow solid terrain into a bend or out of frame.")
+            if surface != "-":
+                parts.append("A continuous raised bank separates the entire road from water. Keep the walking verge inland.")
+    else:
+        parts.append("Keep the landscape roadless.")
+    if key == "fishing":
+        parts.append("From inland to sea: gravel lane, footpath, sheds, rocky beach, open bay. The lane disappears behind the sheds.")
+    if key == "pier":
+        parts.append("A separate narrow plank jetty starts at the bank and ends over the pond. Only a footpath connects it to the sandy road.")
+    if key in ("suspension", "sequoia_valley"):
+        parts.append("One footbridge spans the gap with both ends anchored to walkable banks.")
+    if "t" in flags:
+        parts.append("Two continuous parallel rails with sleepers narrowing into the distance.")
+        if key == "viaduct":
+            parts.append("Both ends of the rail deck join the hillsides, arches supported by piers down to the valley floor.")
+    if "b" in flags and key not in ROAD_DECKS | {"viaduct"}:
+        parts.append("Buildings rest on level foundations embedded in land, entrances reached from solid ground.")
+    return " ".join(parts)
 
 
 def accents(key, flags, surface, weather, light, season, now):
@@ -1091,7 +1106,7 @@ def accents(key, flags, surface, weather, light, season, now):
             if day and 6 <= hour < 17:
                 items.append("one small fishing boat afloat in open water crossing the basin" + travel + ", a fine wake")
             else:
-                items.append("one small unlit fishing boat afloat in open water tied at the quay, no wake")
+                items.append("one small unlit fishing boat afloat in open water at anchor offshore, no wake")
     elif not items and unfrozen and key in ("pier", "mill", "oxbow") and rng.random() < .20:
         items.append("a small rowing boat afloat in open water tied at the bank, no wake")
     if not items and traffic and rng.random() < (.62 if rush else .27 if day else .09):
@@ -1122,6 +1137,8 @@ def accents(key, flags, surface, weather, light, season, now):
                 footing = "on a level verge of the land approach clear of the driving lane"
             elif key == "station":
                 footing = "on the platform well back from the track edge"
+            elif "r" in flags:
+                footing = "on the inland footpath or grassy verge, both feet outside the roadway"
             elif key == "spring":
                 footing = "on the broad stable outer rim well away from the hot pools"
             elif "t" in flags:
@@ -1176,6 +1193,7 @@ def scene_continuity(key, flags, now, weather, light, base_frame):
     poor = low_visibility(weather)
     fixed = ("Keep the horizon, terrain, shoreline, routes and tree positions fixed. "
              "Keep the entire scene free of cars, vans, trucks and buses, moving or parked.")
+    fixed += " " + route_geometry(key, flags, PLACES[key][2])
     if "b" in flags:
         fixed += (" Preserve every structure at its original position, scale and silhouette, "
                   "including roofs, openings and attached parts. No additions or demolition.")
@@ -1394,6 +1412,10 @@ def daily_state(outdir, now):
                 and isinstance(data.get("key"), str) and data["key"] in PLACES):
             ref = base64.b64decode(data["reference"], validate=True)
             if ref.startswith(b"\xff\xd8") and ref.endswith(b"\xff\xd9"):
+                # Old village references can contain a road drawn as a pier.
+                # Rebuild this scene once, retaining the old file until a successful save.
+                if data["key"] == "fishing" and data.get("layout") != "inland-v1":
+                    return data["key"], None
                 return data["key"], ref
     except (OSError, KeyError, ValueError, TypeError):
         pass
@@ -1424,6 +1446,8 @@ def save_daily(outdir, now, scene, reference):
     path = Path(outdir) / ".daily-scene.json"
     data = dict(day=now.date().isoformat(), key=BY_SCENE[scene],
                 reference=base64.b64encode(reference).decode("ascii"))
+    if data["key"] == "fishing":
+        data["layout"] = "inland-v1"
     with tempfile.NamedTemporaryFile(dir=outdir, delete=False, mode="w") as stream:
         tmp = Path(stream.name)
         try:
@@ -1643,7 +1667,10 @@ def recent_places(path):
 
 def record_scene(history_path, scene):
     path = Path(history_path)
-    history = recent_places(path) + [BY_SCENE[scene]]
+    history = recent_places(path)
+    if history[-1:] == [BY_SCENE[scene]]:
+        return
+    history.append(BY_SCENE[scene])
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
