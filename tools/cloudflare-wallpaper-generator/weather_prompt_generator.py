@@ -1010,6 +1010,8 @@ def scene_layout(key, flags, surface, portrait, base_frame=False):
         parts.append("The cart road stays on one bank and widens into a firm yard beside the landward entrance. A raised grassy verge separates this yard from the pond. "
                      "On the opposite wall the wheel meets the pond outlet. "
                      "A narrow millrace passes beneath its lower paddles where water is open.")
+    if key == "pier":
+        parts.append("A narrow pedestrian jetty projects into the pond. A grassy bank separates it from the sandy road.")
     if "t" in flags:
         parts.append("Two parallel rails on one continuous track, sleepers narrowing with distance.")
     if surface != "-":
@@ -1042,7 +1044,7 @@ def road_support(key, surface):
     if key == "station":
         return "the approach lane ending before the platform, separate from the rails"
     if key == "pier":
-        return "the inland access lane ending before the wooden pier"
+        return "the broad sandy road in the lower foreground between its grassy verges"
     if key == "mill":
         return "the visible cart road on the same bank, grass between lane and pond"
     if key in {"switchback", "gorge", "cliffs", "fjord"}:
@@ -1090,11 +1092,16 @@ def accents(key, flags, surface, weather, light, season, now):
     traffic = "r" in flags
     resident = key in HOMES and traffic
     car = random.Random(seed).choice(("grey hatchback", "dark blue estate car", "silver sedan"))
+    # On waterfronts the distant route often collapses into the shoreline.
+    # Choose one stretch of the broad approach rather than aiming at a landmark.
+    shoreline = surface != "-" and key not in ROAD_DECKS
+    road_depth = "foreground" if shoreline else depth
+    road_travel = f" in the {road_depth} stretch, {motion}, small in frame"
     if resident and (hour < start or hour >= end):
         items.append(f"one {car} parked beside the building on a level landward turnout connected to the road, all four tires on firm ground, lights off, " + parking_support(key))
     elif resident and hour in (start, end-1):
         route = "leaving the building" if hour == start else "returning to the building"
-        items.append(f"one {car} on the road {route}, in the {depth} stretch" +
+        items.append(f"one {car} on the road {route}, in the {road_depth} stretch" +
                      ("" if day else ", dim running lights"))
     elif "t" in flags and 5 <= hour < 23 and rng.random() < (.68 if rush else .30):
         items.append("a short regional train with wheels aligned on the rails" + travel + ("" if day else ", tiny marker lights"))
@@ -1112,11 +1119,13 @@ def accents(key, flags, surface, weather, light, season, now):
             vehicles.append("one cyclist")
             if temp >= 15:
                 vehicles.append("one motorcyclist")
-        items.append(rng.choice(vehicles) + " following the road" + travel +
+        items.append(rng.choice(vehicles) + " following the road" + road_travel +
                      ("" if day else ", dim running lights"))
 
     if items and traffic and ("on the road" in items[0] or "following the road" in items[0]):
         items[0] += ", centered on " + road_support(key, surface)
+        if shoreline:
+            items[0] += ", both road edges visible outside the tires"
 
     if outdoor and rng.random() < (.34 if weekend else .17) and not any("cyclist" in x for x in items):
         if key == "mill":
@@ -1315,17 +1324,15 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
     print("Scene accents: " + ("; ".join(selected) if selected else "none"))
     objects = ("; ".join(selected) if selected else "no people, animals or vehicles")
     if selected:
-        objects += (". Fit each subject to the existing terrain. Match its size, perspective, "
-                    "occlusion, contact shadows and reflections to its position and current light. "
-                    "If cramped, shift along the same surface before considering omission. "
-                    "Keep terrain and structures unchanged")
+        # Give the model a single inventory, without repeating the names of subjects.
+        objects = "Single moment. " + ("exactly " if objects.startswith("one ") else "") + objects + ". Show each listed group once in the entire frame"
+        objects += (". Match scale, perspective and contact shadows. If cramped, shift along the same surface")
         if surface != "-":
-            objects += (". Support land subjects on solid ground or an appropriate solid deck above water. "
-                        "Keep their contact points off water and ice; reflections follow the water texture")
+            objects += (". Keep land subjects off water and ice on their specified surfaces")
         if any("on the road" in item or "following the road" in item for item in selected):
-            objects += ". Wheels must touch the same visible lane, aligned with its perspective and within its width"
+            objects += ". Wheels must touch the visible lane with a contact shadow directly underneath"
         if any("parked" in item for item in selected):
-            objects += ". Fit the whole vehicle inside the existing pull-off with ground visible around it"
+            objects += ". Use the wide inland road shoulder if the pull-off is hidden. Keep solid ground visible on all sides"
         if any(item.startswith(("one walker", "one hiker", "one angler")) for item in selected):
             objects += ". Place feet on the local slope with a natural stance, clear of moving traffic"
         if any("paws" in item or "on firm land" in item for item in selected):
@@ -1380,7 +1387,7 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
         + continuity
         + "COMPOSITION RULES: " + framing + "\n"
         + ("WINDOWS: " + windows + "\n" if windows else "")
-        + "SMALL ACCENTS: " + objects + ". At most one instance of each listed group, secondary to the landscape. "
+        + "SMALL ACCENTS: " + objects + ". Keep accents small. "
         "Keep the rest of the landscape uncluttered, without signs or lettering.\n"
         + "LOCAL GROUND: " + ground + "\n"
         + "LIGHTING: " + exposure + "\n"
@@ -1457,12 +1464,18 @@ def edit_prompt(prompt, reference):
         ("CURRENT WEATHER:", "TIME AND LIGHT:", "LOCAL GROUND:", "WINDOWS:", "SMALL ACCENTS:"))]
     if "\nFIXED VIEW: " in prompt:
         fixed = [line for line in prompt.splitlines() if line.startswith(("FIXED VIEW:", "ATMOSPHERE:"))]
+        # Describe the edit before mentioning background objects that could be
+        # mistaken for a second route. Keep the full layout for new base frames.
+        inventory = [line for line in cues if line.startswith("SMALL ACCENTS:")]
+        changes = [line for line in cues if line not in inventory]
+        moving = any("Wheels must touch" in line for line in inventory)
         return ("Edit image 0 from the exact same camera and crop. Apply the specified illustration style.\n"
-                + "\n".join(fixed + cues) + "\n"
+                + "\n".join(inventory + fixed + changes) + "\n"
                 "Relight all surfaces, shadows and reflections for the current time. "
                 "Match ground cover to LOCAL GROUND. Follow SMALL ACCENTS for the current subjects "
                 "and their placement on existing terrain.\n"
-                + "\n".join(line for line in prompt.splitlines() if line not in fixed + cues))
+                + "\n".join(line for line in prompt.splitlines() if line not in fixed + cues
+                             and not (moving and line.startswith("COMPOSITION RULES:"))))
     return ("Edit image 0. Keep the exact viewpoint, framing, horizon, terrain contours, "
             "shoreline and permanent structures wherever present. Preserve the drawing style. "
             "Follow SMALL ACCENTS for the current subjects and their placement on existing terrain. "
