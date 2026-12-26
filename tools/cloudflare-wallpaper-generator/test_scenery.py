@@ -47,6 +47,7 @@ def check():
                             prompt = make(now, w, {}, scene, 50, 36)
                         count += 1
                         assert scene in prompt
+                        assert "free of cars" in prompt and "wheel tracks" not in prompt
                         assert prompt.startswith(tv.illustration_style(make is phone.make_iphone_prompt))
                         assert "schematic-painterly landscape concept-art style" in prompt
                         assert ("LOCK-SCREEN DEPTH EFFECT" in prompt) == (make is phone.make_iphone_prompt)
@@ -62,10 +63,6 @@ def check():
                                 assert "waterline meets the hull" in cue
                             if "train" in cue:
                                 assert "wheelsets on both rails" in cue
-                            if "parked" in cue:
-                                assert tv.parking_support(key) in cue
-                            if surface != "-":
-                                assert "off water and ice" in cue
                             if "following the road" in cue or "on the road" in cue:
                                 assert "Wheels must touch" in cue
                         if key == "sequoia_valley":
@@ -146,11 +143,9 @@ def check_waterfront_edits():
             edited = tv.edit_prompt(prompt, b"reference")
             cue = edited.splitlines()[1]
             assert cue.startswith("SMALL ACCENTS:")
-            assert edited.count("compact car") == 1 and "exactly one compact car" in cue
-            assert "pier" not in cue and "far stretch" not in cue
-            assert "lower foreground" in cue and "both road edges" in cue
+            assert "car" not in cue and "free of cars" in edited
             assert edited.count("roe deer") == int(minute == 57)
-            assert "COMPOSITION RULES:" not in edited
+            assert "COMPOSITION RULES:" in edited
     print("Waterfront morning edit regressions passed")
 
 
@@ -167,18 +162,7 @@ def check_activity():
     rain = dict(weather_code=61, precipitation=0.5, temperature_2m=2, cloud_cover=100)
     for h in range(24):
         items = sample("mill", h, minute=41, day=25, weather=rain)
-        if h < 7 or h >= 18:
-            assert "parked" in items[0] and "landward wall" in items[0]
-        elif h in (7, 17):
-            assert "visible cart road" in items[0]
-        assert all("grass" in item for item in items)
-    assert "parked" in sample("plateau", 6)[0]
-    assert "leaving" in sample("plateau", 7)[0]
-    assert "returning" in sample("plateau", 17)[0]
-    assert sample("plateau", 18)[0] == sample("plateau", 6)[0]
-    assert "parked" in sample("plateau", 7, day=27)[0]
-    assert "leaving" in sample("plateau", 10, day=27)[0]
-    assert len({sample("plateau", 7, minute)[0] for minute in (0, 20, 40)}) == 3
+        assert not items
     assert "glows" in tv.window_cue("stone", start.replace(hour=20), "astronomical night")
     assert "unlit" in tv.window_cue("stone", start.replace(hour=23), "astronomical night")
     assert not tv.window_cue("fjord", start, "astronomical night")
@@ -192,19 +176,15 @@ def check_activity():
                 for item in items:
                     if "train" in item:
                         assert "t" in flags
-                    if any(term in item for term in ("cyclist", "car ", "sedan", "hatchback", "parked")):
+                    assert not any(word in item.split() for word in ("car", "sedan", "hatchback", "parked", "truck", "van", "bus"))
+                    if "cyclist" in item:
                         assert "r" in flags
-                        if "parked" not in item:
-                            roads_seen.add(key)
-                            assert tv.road_support(key, surface) in item
-                        else:
-                            assert key in tv.HOMES and tv.parking_support(key) in item
+                        roads_seen.add(key)
+                        assert tv.road_support(key, surface) in item
                     if key == "mill":
                         assert any(x in item for x in ("grassy verge", "bird perched", "rowing boat", "landward doorstep", "landward wall", "visible cart road"))
                     if "boat" in item or "angler" in item:
                         assert surface in "lsf"
-                    if "parked" in item:
-                        assert "connected to the road" in item and "four tires" in item
                     if "cat " in item:
                         assert "landward doorstep" in item and "paws" in item
                     if "ducks" in item or "boat" in item:
@@ -215,6 +195,7 @@ def check_activity():
         for make in (tv.make_prompt, phone.make_iphone_prompt):
             with redirect_stdout(StringIO()):
                 base = make(start, w, {}, scene, 50, 36, base_frame=True)
+            assert "free of cars" in base
             assert "SMALL ACCENTS: no people, animals or vehicles" in base
             assert ("Route geometry:" in base) == ("r" in flags)
             if "r" in flags:
