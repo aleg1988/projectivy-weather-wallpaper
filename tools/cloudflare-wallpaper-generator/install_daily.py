@@ -6,7 +6,7 @@ import shutil
 import tempfile
 from urllib.request import urlopen
 
-BASE = "https://raw.githubusercontent.com/aleg1988/projectivy-weather-wallpaper/5a1f571f9cafb7650239e68a7dc8032d73fe937c/"
+BASE = "https://raw.githubusercontent.com/aleg1988/projectivy-weather-wallpaper/1914fab5c5f95f2ece1c9db3bd14e8edf977add0/"
 FILES = {'weather_prompt_generator.py': ('5f45f40c4b4d3a3f1f651b929d33b92cec561c3bbac429a88d27a312575679cc',
                                  'c570b8b7864505b38a0b5a2ffe925ded614aef25e8570d0e6db862eeeb4f22f4',
                                  '16a85122935dbb8e10f942dcbd473c5fa5a3a16905623f58939d27527c1d9250',
@@ -24,14 +24,16 @@ FILES = {'weather_prompt_generator.py': ('5f45f40c4b4d3a3f1f651b929d33b92cec561c
                                   '2539126f06b976b01451e27e47392d3e44bb0b2de9b885ae53f6b530fa98fb0f',
                                   'b763bdd77b767a6064e428c70a19049bd600abb2700767b9df9ac663475f0e29',
                                   '7a24b74b3cb7e7b2c0b12e50cb4d46b759313d590e2369beb6aa0c8ffe1c4fca',
-                                  'c5190ea503157999dd5e3484341966a2e580c5f4ef877489250b2547a99496bf'),
+                                  'c5190ea503157999dd5e3484341966a2e580c5f4ef877489250b2547a99496bf',
+                                  'e8117950313fa2d69c03091b740edae068d3cfc34ebc58a1e22bdf33181e0f3a'),
  'iphone_weather_prompt_generator.py': ('dc1f0a7c3ed197a6bd4cb48774e4d748fc9e77729a5e67a011ced804dec1dbcd',
                                         '98bee22051667fd94b55c6d630530767e0969a790f46716f05409309ff160e85',
                                         '1d5e5bbc493c48fda13c04f41a1590b29eb083c7628c7d90ba58b9493e518e35',
                                         '51969314271838cfc467f71093d9079972cacd6c3e481c9554a56308094c0edd',
                                '18d5a75599efd5713d9ffa70da2e5ff516b17620159b712facd67092ff669eba',
                                   '4d4c067496f7a910a0c31492ef94b78dd8814e6e101680372475fab297d82b30',
-                                  'f4aef924e4ba3e28c0e586053a81e1d0996e37e6fac1eb19624f975dd54c34c7'),
+                                  'f4aef924e4ba3e28c0e586053a81e1d0996e37e6fac1eb19624f975dd54c34c7',
+                                  'e58abd2a9cc6e95409f7b4cd0361d971fa847e4049a6ac6c453b8ef9f84c1213'),
  'weather_monitor.py': ('0f162791457d8716d00353b3d39479d2fe3f3db8df3de49f1988aa5210f4870c',
                         'c4c04a5f3ed188e801a47bde736e73c24d701970989f454d400685422140c5a9',
                          'df9fe522a99bbcb60a626c4d39d41b84d96174426abb5a57c6b442bbb3159f6a'),
