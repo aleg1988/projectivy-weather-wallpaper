@@ -55,6 +55,19 @@ def check():
                             assert "free of road vehicles" not in prompt and "empty of traffic" not in prompt
                             assert "visible cart road" in prompt
                         edited = tv.edit_prompt(prompt, b"reference")
+                        geometry = tv.route_geometry(key, flags, surface)
+                        assert edited.count(geometry) == 1
+                        if key == "fishing":
+                            assert "pilings" not in edited and "quay" not in edited
+                            assert "behind the sheds" in edited and "level foundations" in edited
+                        if key in tv.ROAD_DECKS:
+                            assert "Both ends meet solid banks" in edited
+                        elif surface != "-" and "r" in flags:
+                            assert "continuous raised bank" in edited
+                        if key == "pier":
+                            assert "Only a footpath connects" in edited
+                        if key in ("suspension", "sequoia_valley"):
+                            assert "both ends anchored" in edited
                         cue = next(line for line in edited.splitlines() if line.startswith("SMALL ACCENTS:"))
                         if "no people, animals or vehicles" not in cue:
                             assert "shift along the same surface" in cue
@@ -133,6 +146,22 @@ def check_boundaries():
 
 
 def check_waterfront_edits():
+    import json
+    now = datetime(2026, 12, 26, 9, tzinfo=ZoneInfo("Europe/Kyiv"))
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        scene = tv.PLACES["fishing"][-1]
+        tv.save_daily(root, now, scene, b"\xff\xd8old\xff\xd9")
+        path = root / ".daily-scene.json"
+        old = json.loads(path.read_text())
+        old.pop("layout")
+        path.write_text(json.dumps(old))
+        assert tv.daily_plan(root, now) == (scene, None)
+        assert json.loads(path.read_text()) == old
+        new = b"\xff\xd8new\xff\xd9"
+        tv.save_daily(root, now, scene, new)
+        assert tv.daily_plan(root, now) == (scene, new)
+        assert tv.recent_places(root / "scene_history.json") == ["fishing"]
     weather = dict(temperature_2m=1, weather_code=3, cloud_cover=90)
     for make in (tv.make_prompt, phone.make_iphone_prompt):
         for minute, light in [(14, "nautical twilight"), (57, "civil twilight")]:
@@ -174,6 +203,8 @@ def check_activity():
                 assert len(items) <= 2 and items == sample(key, h, day=day)
                 assert not sample(key, h, day=day, weather=dict(w, weather_code=95))
                 for item in items:
+                    if "walker" in item and "r" in flags:
+                        assert any(x in item for x in ("verge", "platform", "inland footpath"))
                     if "train" in item:
                         assert "t" in flags
                     assert not any(word in item.split() for word in ("car", "sedan", "hatchback", "parked", "truck", "van", "bus"))
