@@ -47,6 +47,11 @@ def check():
                             prompt = make(now, w, {}, scene, 50, 36)
                         count += 1
                         assert scene in prompt
+                        assert "Place the main motif" not in prompt and "Keep the reference camera" in prompt
+                        assert "; ;" not in prompt and "LANDSCAPE DETAILS: \n" not in prompt
+                        assert "existing settled snow cover" not in prompt
+                        assert prompt.count("NIGHT EXPOSURE OVERRIDE") <= 1
+                        assert "Reflections require direct moonlight" not in prompt
                         assert "free of cars" in prompt and "wheel tracks" not in prompt
                         assert prompt.startswith(tv.illustration_style(make is phone.make_iphone_prompt))
                         assert "schematic-painterly landscape concept-art style" in prompt
@@ -226,6 +231,7 @@ def check_activity():
         for make in (tv.make_prompt, phone.make_iphone_prompt):
             with redirect_stdout(StringIO()):
                 base = make(start, w, {}, scene, 50, 36, base_frame=True)
+            assert "Place the main motif" in base and "Keep the reference camera" not in base
             assert "free of cars" in base
             assert "SMALL ACCENTS: no people, animals or vehicles" in base
             assert ("Route geometry:" in base) == ("r" in flags)
