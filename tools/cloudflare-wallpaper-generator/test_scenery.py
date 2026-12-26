@@ -135,7 +135,27 @@ def check_boundaries():
     assert "thin ice shelf" in tv.water_description(dict(ice, consecutive_freezing_hours=72), False)
 
 
+def check_waterfront_edits():
+    weather = dict(temperature_2m=1, weather_code=3, cloud_cover=90)
+    for make in (tv.make_prompt, phone.make_iphone_prompt):
+        for minute, light in [(14, "nautical twilight"), (57, "civil twilight")]:
+            now = datetime(2026, 12, 26, 6, minute, tzinfo=ZoneInfo("Europe/Kyiv"))
+            from unittest.mock import patch
+            with patch.object(tv, "time_description", return_value=light), redirect_stdout(StringIO()):
+                prompt = make(now, weather, {}, tv.PLACES["pier"][-1], 50, 36)
+            edited = tv.edit_prompt(prompt, b"reference")
+            cue = edited.splitlines()[1]
+            assert cue.startswith("SMALL ACCENTS:")
+            assert edited.count("compact car") == 1 and "exactly one compact car" in cue
+            assert "pier" not in cue and "far stretch" not in cue
+            assert "lower foreground" in cue and "both road edges" in cue
+            assert edited.count("roe deer") == int(minute == 57)
+            assert "COMPOSITION RULES:" not in edited
+    print("Waterfront morning edit regressions passed")
+
+
 def check_activity():
+    check_waterfront_edits()
     start = datetime(2026, 6, 22, tzinfo=ZoneInfo("Europe/Kyiv"))
     w = dict(temperature_2m=18, weather_code=0, cloud_cover=0)
     def sample(key, h, minute=0, day=22, weather=w):
