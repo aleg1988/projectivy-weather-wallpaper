@@ -145,12 +145,11 @@ ILLUSTRATION_STYLE = (
     "hand-drawn contours, carefully constructed organic forms, layered shapes, "
     "intricate surface detail, visible fine texture, and deliberate natural "
     "light-and-shadow design. Clearly illustrated and art-directed, never a "
-    "photograph. Build one coherent continuous landscape with a strong sense of scale. "
-    "Distinct foreground, middle ground and distant background; atmospheric "
-    "depth; expressive clouds; nuanced natural light. No text, lettering, "
-    "numbers, logos, dominant buildings, borders, frames, collage "
-    "panels, photography, photorealism, 3D, CGI, flat vector art, primitive "
-    "geometric forms, minimalism, or vignette."
+    "photograph. Distinct foreground, middle distance and background with atmospheric depth. "
+    "Use fine tapered linework on nearby forms and softer edges farther away. "
+    "Model volume with broad painted color planes and subtle brushwork in the transitions. "
+    "Let small irregularities in bark, stone and foliage suggest scale without uniform texture across the image. "
+    "Keep buildings secondary. No text, logos, frames, panels, CGI, flat vectors or vignette."
 )
 
 
@@ -506,6 +505,8 @@ def time_description(now, daily, weather=None, latitude=None, longitude=None):
     cloud = (weather or {}).get("cloud_cover")
     if low_visibility(weather or {}):
         light = "poor visibility, subdued daylight with soft edges and no direct sunbeams"
+    elif (weather or {}).get("weather_code") == 3:
+        light = "fully overcast sky and uniform diffused daylight, no direct sunbeams"
     elif cloud is None:
         light = "natural atmospheric lighting"
     elif cloud <= 20:
@@ -541,7 +542,7 @@ def time_description(now, daily, weather=None, latitude=None, longitude=None):
                 )
             else:
                 solar_context = f"local sunrise {sr:%H:%M}, sunset {ss:%H:%M}"
-            solar_context += "; solar phase is calculated dynamically from current GPS coordinates and date"
+
 
         context = (solar_context + "; ") if solar_context else ""
         if altitude > 6.0:
@@ -569,8 +570,7 @@ def time_description(now, daily, weather=None, latitude=None, longitude=None):
                 + moon_suffix()
             )
         return (
-            "astronomical night; genuinely dark rural conditions; "
-            + context + moon_suffix()
+            "astronomical night; " + context + moon_description(now, weather, latitude, longitude)
         )
 
     # If GPS coordinates are unavailable, do not invent a local solar phase.
@@ -581,7 +581,7 @@ def _number(data, key):
     return float(value) if value is not None else None
 
 
-def describe_weather(now, w):
+def describe_weather(now, w, *, include_ground=True):
     code = int(w.get("weather_code") or 0)
     parts = ["reduced visibility" if low_visibility(w) and code < 3 else WMO.get(code, "changeable weather")]
     temp = _number(w, "temperature_2m")
@@ -615,7 +615,7 @@ def describe_weather(now, w):
         elif humidity <= 30:
             parts.append("dry clear-feeling air")
 
-    if cloud is not None and not low_visibility(w):
+    if cloud is not None and code != 3 and not low_visibility(w):
         if cloud <= 10:
             parts.append("almost cloudless sky")
         elif cloud <= 35:
@@ -707,8 +707,7 @@ def describe_weather(now, w):
             "moderate" if code in (53, 63, 81) or amount >= 1 else "light"
         )
         parts.append(
-            f"{intensity} rain, wet rocks and paths, reflective puddles "
-            "and visible raindrop rings in puddles"
+            f"{intensity} rain, wet rocks and paths, reflective puddles"
         )
     elif probability is not None and probability >= 65:
         parts.append(
@@ -716,9 +715,9 @@ def describe_weather(now, w):
             "unless current conditions indicate it"
         )
 
-    if snow_depth >= SNOW_COVER_M:
+    if include_ground and snow_depth >= SNOW_COVER_M:
         parts.append(f"existing settled snow cover on the ground, about {snow_depth * 100:.1f} cm deep")
-    elif snow_depth > 0:
+    elif include_ground and snow_depth > 0:
         parts.append("very thin patchy remnants of snow in shaded places")
     if code in (45, 48) or (
         visibility is not None and visibility < 1500
@@ -815,11 +814,11 @@ def holiday_description(now):
     for day, name, motif in events:
         delta = (current - day).days
         if -7 <= delta <= -1:
-            phase, rank, wording = "pre-holiday", 1, "PRE-HOLIDAY ATMOSPHERE: preparations are just beginning; introduce only a few subtle decorations and signs of anticipation"
+            phase, rank, wording = "pre-holiday", 1, "Subtle early preparations"
         elif 0 <= delta <= 2:
-            phase, rank, wording = "holiday", 0, "HOLIDAY ATMOSPHERE: the celebration is present today; use tasteful, clearly recognizable seasonal details"
+            phase, rank, wording = "holiday", 0, "Recognizable seasonal details"
         elif 3 <= delta <= 5:
-            phase, rank, wording = "post-holiday", 2, "AFTER-HOLIDAY ATMOSPHERE: let a few decorations remain naturally, slightly subdued, as the landscape gently returns to its ordinary seasonal character"
+            phase, rank, wording = "post-holiday", 2, "A few subdued decorations remain"
         else:
             continue
         candidates.append((rank, abs(delta), day, name, motif, wording, phase))
@@ -827,14 +826,7 @@ def holiday_description(now):
     if not candidates:
         return ""
     _, _, day, name, motif, wording, phase = min(candidates)
-    return (
-        f"{name} ({phase}, event date {day.isoformat()}). {wording}. "
-        f"Visual motif: {motif}. Keep the holiday treatment integrated into the existing "
-        "landscape; preserve the actual weather, "
-        "season and time of day. Decorations must be sparse, believable and secondary. "
-        "No text, lettering, logos, greeting-card layout, collage, oversized ornaments "
-        "or artificial snow unless the weather confirms snowfall."
-    )
+    return f"{name} ({phase}, event date {day.isoformat()}). {wording}. {motif}."
 
 
 # A built structure alone (e.g. a dam or a ruined fort) is not enough.
@@ -863,10 +855,7 @@ def scene_holiday(now, key):
     if not text:
         return ""
     text = text.replace("tucked naturally at the edge of the scene", "in a small cluster")
-    return (f"Limit all festive details to {anchor}, only if visible. "
-            "Use one small grouping fixed to the structure or resting on its threshold. "
-            "Leave surrounding terrain, trees, rocks and water entirely undecorated. "
-            "Keep the existing architecture and framing. " + text)
+    return f"One small grouping at {anchor} only if visible. No artificial snow. " + text
 
 
 def landscape_details(now, w, light, surface, season, flags):
@@ -913,13 +902,13 @@ def landscape_details(now, w, light, surface, season, flags):
         details.append("Fog dissolves distant shapes. Keep nearby textures distinct.")
     elif not night and (w.get("cloud_cover_low") or 0) >= 75:
         details.append("Distant forms fade into cool diffuse light under low clouds.")
-    elif day and cloud is not None and cloud <= 50 and code < 45 and not raining and not snowing:
+    elif day and cloud is not None and cloud <= 50 and code < 45 and code != 3 and not raining and not snowing:
         details.append("Low sunlight stretches shadows across the ground." if light.startswith("low-angle")
                        else "Sunlight picks out subtle relief in exposed surfaces.")
         if temp is not None and temp >= 30 and humidity < 65:
             details.append("Subtle heat shimmer softens the background.")
     if wet and night:
-        details.append("Open water is nearly black. Reflections require direct moonlight on liquid areas.")
+        details.append("Open water is nearly black. Reflect only visible light sources on liquid areas.")
     elif wet and light.startswith("civil twilight") and cloud is not None and cloud < 65:
         details.append("A muted strip of horizon color reflects on open water.")
     if wet and surface in ("l", "f") and calm and not fog and not raining and not snowing and day and code < 45:
@@ -970,6 +959,8 @@ def water_description(weather, flowing):
         texture = "Show distinct wind-driven ripples and broken reflections."
     else:
         texture = "Show short choppy wavelets, scaled to the small body of water."
+    if "no established ice" in state:
+        return state + " " + texture
     return state + " On exposed liquid water only: " + texture + " Keep solid ice still."
 
 
@@ -981,13 +972,22 @@ def scene_layout(key, flags, surface, portrait, base_frame=False):
                           "Low viewpoint with an open sightline into depth."))
     frame = ("Stack overlapping planes diagonally around a clear central silhouette."
              if portrait else "Lead the eye across the wide frame with asymmetric masses and a quiet opposite flank.")
-    parts = [view, frame, f"Place the main motif just {side} of center. Keep foreground on land."]
-    parts.append("Separate a recognizable nearby plant or landform from the middle distance "
-                 "with crisp natural edges and tonal contrast within the available light. "
-                 "Preserve the actual sky and keep the distant view open.")
+    if base_frame:
+        parts = [view, frame, f"Place the main motif just {side} of center. Keep foreground on land."]
+        if not portrait:
+            parts.append("Separate a recognizable nearby plant or landform from the middle distance "
+                         "with crisp natural edges and tonal contrast within the available light. "
+                         "Keep the distant view open.")
+    else:
+        parts = ["Keep the reference camera, crop, relative scale and foreground silhouettes. "
+                 "Read depth from overlapping shapes and the gradual loss of contrast with distance. "
+                 "Use the original material colors beneath the new illumination. Adjust surface wetness, "
+                 "cast shadows and reflected light to local conditions. Let distant contours fade naturally "
+                 "as visibility falls, without moving landmarks."]
     if key.startswith("sequoia_"):
         parts.append("Show immense buttressed bases with deeply furrowed rust bark. Evergreen crowns stay green in every season.")
-        parts.append("Frame one side with a massive trunk and leave room for sky above the receding trees."
+        if base_frame:
+            parts.append("Frame one side with a massive trunk and leave room for sky above the receding trees."
                      if portrait else "Let tall trunks extend beyond the top edge, with smaller trees for scale.")
         if key == "sequoia_valley":
             parts.append("Muted natural colors, irregular banks, low flat timber deck on logs. Avoid arches, ornamental rails, turquoise water and postcard symmetry.")
@@ -997,7 +997,7 @@ def scene_layout(key, flags, surface, portrait, base_frame=False):
         parts.append("The cart road stays on one bank and widens into a firm yard beside the landward entrance. A raised grassy verge separates this yard from the pond. "
                      "On the opposite wall the wheel meets the pond outlet. "
                      "A narrow millrace passes beneath its lower paddles where water is open.")
-    if surface != "-":
+    if base_frame and surface != "-":
         parts.append("Keep the connected water features off-center, roughly 10–20% of the frame in total.")
     if "b" not in flags:
         parts.append("No buildings.")
@@ -1033,7 +1033,7 @@ def road_support(key, surface):
     if key in {"switchback", "gorge", "cliffs", "fjord"}:
         return "the full-width road shelf set back from the drop, following its bends"
     if surface != "-":
-        return "the landward lane with a continuous strip of solid bank between road and water"
+        return "the inland lane following the local slope"
     return "the visible lane between its verges, following its bends and slope"
 
 
@@ -1191,13 +1191,13 @@ def scene_continuity(key, flags, now, weather, light, base_frame):
     daylight = light.startswith(("daylight", "low-angle daylight"))
     dim = "twilight" in light.split(",")[0] or light.startswith("astronomical night")
     poor = low_visibility(weather)
-    fixed = ("Keep the horizon, terrain, shoreline, routes and tree positions fixed. "
-             "Keep the entire scene free of cars, vans, trucks and buses, moving or parked.")
+    fixed = "Empty landscape with only the specified permanent features. " if base_frame else "Preserve the horizon, terrain, shoreline, routes and tree positions. "
+    fixed += "Keep the entire scene free of cars, vans, trucks and buses, moving or parked."
     fixed += " " + route_geometry(key, flags, PLACES[key][2])
-    if "b" in flags:
+    if "b" in flags and not base_frame:
         fixed += (" Preserve every structure at its original position, scale and silhouette, "
                   "including roofs, openings and attached parts. No additions or demolition.")
-    if key == "mill":
+    if key == "mill" and not base_frame:
         fixed += (" Keep the mill wheel attached to the same wall. Reserve the pond for water, "
                   "reflections and any listed aquatic life or boat. The entrance and yard are on the inland side.")
     if key == "beacon":
@@ -1259,12 +1259,15 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
     season_key = season_name(now.month)
     season = SEASONS[now.month]
     time_text = time_description(now, daily, weather, latitude, longitude)
-    weather_text = describe_weather(now, weather)
+    weather_text = describe_weather(now, weather, include_ground=False)
     holiday_text = scene_holiday(now, key)
     snow_depth = weather.get("landscape_snow_m", weather.get("snow_depth")) or 0
     snowfall = _number(weather, "snowfall") or 0
 
-    if snow_depth >= SNOW_COVER_M:
+    falling_without_cover = season_key == "winter" and snow_depth <= 0 and (snowfall > 0 or weather.get("weather_code") in (71, 73, 75, 77, 85, 86))
+    if falling_without_cover:
+        ground = "Snow is falling but has not accumulated locally."
+    elif snow_depth >= SNOW_COVER_M:
         ground = f"Local ground snow about {snow_depth * 100:.1f} cm deep, at foreground elevation."
     elif snow_depth > 0:
         ground = ("Almost entirely bare ground. A few tiny shaded traces at most. "
@@ -1274,14 +1277,17 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
     dark = time_text.startswith("astronomical night;")
     obscured = (max((weather.get(k) or 0) for k in ("cloud_cover", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high")) >= 65
                 or low_visibility(weather) or int(weather.get("weather_code") or 0) == 3)
-    exposure = "Use the same sky illumination across all surfaces."
+    exposure = ""
     if dark:
-        exposure = ("Very dark rural night. Any snow is muted charcoal grey with faint contours. "
-                    "Keep clouds and shaded snow dark, without a bright rim or luminous horizon. ")
+        exposure = ("Deep navy to almost black sky, unlit horizon and dark cloud edges. "
+                    "Preserve deep shadows and silhouettes, with subdued detail only where light reaches. "
+                    "No blue hour, ambient fill or foreground brightening. ")
+        if snow_depth > 0 or "m" in flags:
+            exposure += "Any visible snow stays muted charcoal grey. "
         if obscured:
-            exposure += "Opaque cloud or fog obscures stars and Moon. No sky glow, blue hour or moonlit snow."
+            exposure += "Cloud or fog hides the stars and blocks lunar light. "
         else:
-            exposure += "Only the specified lunar light may pick out exposed edges."
+            exposure += "Allow only the stated lunar highlights on exposed edges. "
 
     if season_key == "winter":
         rules = (
@@ -1289,14 +1295,6 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
             "conifers and cold muted colors. No summer meadows, flowers or "
             "autumn foliage. "
         )
-        if snow_depth >= SNOW_COVER_M:
-            rules += "Match the forecast snow depth on the ground. "
-        elif snow_depth > 0:
-            rules += "Keep only thin patches of snow in shaded places, with exposed dormant grass. "
-        elif snowfall > 0 or weather.get("weather_code") in (71, 73, 75, 77, 85, 86):
-            rules += "Show falling snow without established ground cover. "
-        else:
-            rules += "Snow-free winter ground with dormant grass. "
     elif season_key == "spring":
         rules = (
             "SPRING: budding branches, young leaves, emerging grass and gradual "
@@ -1316,11 +1314,9 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
 
     selected = [] if base_frame else accents(key, flags, surface, weather, time_text, season_key, now)
     continuity, windows = scene_continuity(key, flags, now, weather, time_text, base_frame)
-    if not base_frame:
-        ground += snow_cue(snow_depth, weather)
-    else:
-        framing += " Empty landscape except for the specified permanent features."
-        framing += " Leave all routes and surroundings free of people, animals and vehicles."
+    if not base_frame and not falling_without_cover:
+        change = snow_cue(snow_depth, weather)
+        ground = ground + change if snow_depth >= SNOW_COVER_M else change.strip()
     print("Scene accents: " + ("; ".join(selected) if selected else "none"))
     objects = ("; ".join(selected) if selected else "no people, animals or vehicles")
     if selected:
@@ -1346,16 +1342,10 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
     if "m" in flags:
         summits = ("HIGH SUMMITS: " + SUMMIT_SNOW[now.month]
                    + " Confine alpine snow to high elevations. Respect fog, clouds and darkness.\n")
-    rules += (
-        " Follow the weather above. Preserve the selected landscape's single location, "
-        "terrain and composition; do not introduce a second setting or unrelated "
-        "landscape features. Do not add unforecast precipitation, local snow, lightning "
-        "or extreme wind. Keep all atmospheric effects physically plausible."
-    )
     night_rules = ""
-    if time_text.lower().startswith("astronomical night;"):
+    if dark:
         artificial_light = (
-            f"Keep festive illumination to a few tiny, dim, warm holiday lights at {HOLIDAY_ANCHORS[key]}, without ambient glow. "
+            "Keep holiday lights dim and localized, without ambient glow. "
             if holiday_text and ("lights" in holiday_text or "lantern" in holiday_text)
             else "No artificial lights. "
         )
@@ -1363,44 +1353,24 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
             artificial_light = artificial_light.replace("No artificial lights.", "No additional light sources.")
         elif "b" in flags and key not in ("arch", "fort", "viaduct", "dam", "dome") and "festive illumination" not in artificial_light:
             artificial_light = "Only one faint warm window in the building. Avoid ambient glow. "
-        night_rules = (
-            "NIGHT EXPOSURE OVERRIDE: This is a genuinely dark rural night, not "
-            "blue-hour, not dusk, not twilight and not a bright cinematic night. "
-            "Render the overall image at very low nighttime luminance. The sky "
-            "must be deep navy to almost black, not bright blue or glowing. "
-            "Landscape forms must read mostly as dark silhouettes "
-            "with only subtle detail visible where faint natural light reaches. "
-            "Do not brighten the foreground to make details visible. No ambient "
-            "fill light, no illuminated horizon, no glowing "
-            "clouds and no daylight-like exposure. Moonlight, if physically "
-            "available, may create only small dim highlights on a few exposed "
-            "surfaces; it must not illuminate the whole landscape. Clouds block "
-            "moonlight rather than glowing. Preserve deep black shadows across "
-            "most of the scene. The image should look unmistakably like a quiet "
-            "rural night viewed by a human eye after dark. "
-            + artificial_light
-        )
+        night_rules = "NIGHT EXPOSURE OVERRIDE: " + exposure + artificial_light.strip()
+    details = landscape_details(now, weather, time_text, surface, season_key, flags)
     return (
         illustration_style(portrait) + "\n\nLANDSCAPE: " + scene + ".\n"
         + continuity
         + "COMPOSITION RULES: " + framing + "\n"
         + ("WINDOWS: " + windows + "\n" if windows else "")
-        + "SMALL ACCENTS: " + objects + ". Keep accents small. "
-        "Keep the rest of the landscape uncluttered, without signs or lettering.\n"
+        + "SMALL ACCENTS: " + objects + (". Keep accents small.\n" if selected else ".\n")
         + "LOCAL GROUND: " + ground + "\n"
-        + "LIGHTING: " + exposure + "\n"
         + ("WATER SURFACE: " + water + "\n" if water else "")
-        + "LANDSCAPE DETAILS: " + landscape_details(now, weather, time_text, surface, season_key, flags) + "\n"
+        + ("LANDSCAPE DETAILS: " + details + "\n" if details else "")
         + "SEASON: " + season + ".\n"
         + summits
         + ("HOLIDAY CONTEXT: " + holiday_text + "\n" if holiday_text else "")
         + "TIME AND LIGHT: " + time_text + ".\n"
         + (night_rules + "\n" if night_rules else "")
         + "CURRENT WEATHER: " + weather_text + ".\n"
-        + "STRICT SEASONAL AND WEATHER RULES: " + rules + "\n"
-        + "Create one coherent, richly detailed landscape. Integrate the actual "
-        "time of day, season and combined weather conditions naturally into the "
-        "entire environment."
+        + rules.strip()
     )
 
 
@@ -1472,14 +1442,9 @@ def edit_prompt(prompt, reference):
         # mistaken for a second route. Keep the full layout for new base frames.
         inventory = [line for line in cues if line.startswith("SMALL ACCENTS:")]
         changes = [line for line in cues if line not in inventory]
-        moving = any("Wheels must touch" in line for line in inventory)
-        return ("Edit image 0 from the exact same camera and crop. Apply the specified illustration style.\n"
+        return ("Edit image 0. Follow SMALL ACCENTS for temporary subjects. Use the reference for spatial layout and the forecast for all atmospheric changes.\n"
                 + "\n".join(inventory + fixed + changes) + "\n"
-                "Relight all surfaces, shadows and reflections for the current time. "
-                "Match ground cover to LOCAL GROUND. Follow SMALL ACCENTS for the current subjects "
-                "and their placement on existing terrain.\n"
-                + "\n".join(line for line in prompt.splitlines() if line not in fixed + cues
-                             and not (moving and line.startswith("COMPOSITION RULES:"))))
+                + "\n".join(line for line in prompt.splitlines() if line not in fixed + cues))
     return ("Edit image 0. Keep the exact viewpoint, framing, horizon, terrain contours, "
             "shoreline and permanent structures wherever present. Preserve the drawing style. "
             "Follow SMALL ACCENTS for the current subjects and their placement on existing terrain. "
