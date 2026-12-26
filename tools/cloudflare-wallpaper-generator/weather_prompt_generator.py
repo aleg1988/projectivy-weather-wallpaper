@@ -901,8 +901,6 @@ def landscape_details(now, w, light, surface, season, flags):
         details.append("Small melt channels cross damp soil.")
     elif depth >= SNOW_COVER_M:
         details.append("Snow settles on shaded branches and rough ground.")
-        if "r" in flags:
-            details.append("A pair of subdued wheel tracks follows the road.")
     elif temp is not None and temp <= 0 and humidity >= 90:
         details.append("Fine frost edges shaded grass and twigs.")
     if wind is not None and wind >= 15:
@@ -998,8 +996,6 @@ def scene_layout(key, flags, surface, portrait, base_frame=False):
     if "r" in flags:
         parts.append("One continuous road in perspective, its surface suited to the setting.")
         parts.append("Route geometry: " + road_support(key, surface) + ".")
-        if base_frame and key in HOMES:
-            parts.append("A level pull-off joins the lane " + parking_support(key) + ".")
         if key in ROAD_DECKS:
             parts.append("Connect the road at both ends of the crossing, with a solid deck above the water.")
         elif surface != "-":
@@ -1054,12 +1050,6 @@ def road_support(key, surface):
     return "the visible lane between its verges, following its bends and slope"
 
 
-def parking_support(key):
-    if key == "mill":
-        return "parallel to the landward wall in the yard, grass visible between yard and pond"
-    return "beside the inland entrance, clear of the doorway and through lane"
-
-
 def accents(key, flags, surface, weather, light, season, now):
     """Generate a stable hourly tableau. Moving subjects cross the frame in shorter stages."""
     hour = now.hour
@@ -1088,22 +1078,13 @@ def accents(key, flags, surface, weather, light, season, now):
     motion = ("approaching the viewer" if toward else "receding from the viewer")
     travel = f" in the {depth} stretch, {motion}, small in frame"
     items = []
-    start, end = (10, 16) if weekend else (7, 18)
     traffic = "r" in flags
-    resident = key in HOMES and traffic
-    car = random.Random(seed).choice(("grey hatchback", "dark blue estate car", "silver sedan"))
     # On waterfronts the distant route often collapses into the shoreline.
     # Choose one stretch of the broad approach rather than aiming at a landmark.
     shoreline = surface != "-" and key not in ROAD_DECKS
     road_depth = "foreground" if shoreline else depth
     road_travel = f" in the {road_depth} stretch, {motion}, small in frame"
-    if resident and (hour < start or hour >= end):
-        items.append(f"one {car} parked beside the building on a level landward turnout connected to the road, all four tires on firm ground, lights off, " + parking_support(key))
-    elif resident and hour in (start, end-1):
-        route = "leaving the building" if hour == start else "returning to the building"
-        items.append(f"one {car} on the road {route}, in the {road_depth} stretch" +
-                     ("" if day else ", dim running lights"))
-    elif "t" in flags and 5 <= hour < 23 and rng.random() < (.68 if rush else .30):
+    if "t" in flags and 5 <= hour < 23 and rng.random() < (.68 if rush else .30):
         items.append("a short regional train with wheels aligned on the rails" + travel + ("" if day else ", tiny marker lights"))
     if not items and key in ("harbour", "fishing"):
         if wind < 25 and dry and rng.random() < .50:
@@ -1114,18 +1095,18 @@ def accents(key, flags, surface, weather, light, season, now):
     elif not items and unfrozen and key in ("pier", "mill", "oxbow") and rng.random() < .20:
         items.append("a small rowing boat afloat in open water tied at the bank, no wake")
     if not items and traffic and rng.random() < (.62 if rush else .27 if day else .09):
-        vehicles = ["one compact car"]
+        # Keep the existing odds for two-wheelers, leaving other slots empty.
+        options = [None]
         if mild:
-            vehicles.append("one cyclist")
+            options.append("one cyclist")
             if temp >= 15:
-                vehicles.append("one motorcyclist")
-        items.append(rng.choice(vehicles) + " following the road" + road_travel +
-                     ("" if day else ", dim running lights"))
-
-    if items and traffic and ("on the road" in items[0] or "following the road" in items[0]):
-        items[0] += ", centered on " + road_support(key, surface)
-        if shoreline:
-            items[0] += ", both road edges visible outside the tires"
+                options.append("one motorcyclist")
+        rider = rng.choice(options)
+        if rider:
+            item = rider + " following the road" + road_travel + ", centered on " + road_support(key, surface)
+            if shoreline:
+                item += ", both road edges visible outside the tires"
+            items.append(item)
 
     if outdoor and rng.random() < (.34 if weekend else .17) and not any("cyclist" in x for x in items):
         if key == "mill":
@@ -1193,7 +1174,8 @@ def scene_continuity(key, flags, now, weather, light, base_frame):
     daylight = light.startswith(("daylight", "low-angle daylight"))
     dim = "twilight" in light.split(",")[0] or light.startswith("astronomical night")
     poor = low_visibility(weather)
-    fixed = "Keep the horizon, terrain, shoreline, routes and tree positions fixed."
+    fixed = ("Keep the horizon, terrain, shoreline, routes and tree positions fixed. "
+             "Keep the entire scene free of cars, vans, trucks and buses, moving or parked.")
     if "b" in flags:
         fixed += (" Preserve every structure at its original position, scale and silhouette, "
                   "including roofs, openings and attached parts. No additions or demolition.")
@@ -1331,8 +1313,6 @@ def make_prompt(now, weather, daily, scene, latitude=None, longitude=None, *, po
             objects += (". Keep land subjects off water and ice on their specified surfaces")
         if any("on the road" in item or "following the road" in item for item in selected):
             objects += ". Wheels must touch the visible lane with a contact shadow directly underneath"
-        if any("parked" in item for item in selected):
-            objects += ". Use the wide inland road shoulder if the pull-off is hidden. Keep solid ground visible on all sides"
         if any(item.startswith(("one walker", "one hiker", "one angler")) for item in selected):
             objects += ". Place feet on the local slope with a natural stance, clear of moving traffic"
         if any("paws" in item or "on firm land" in item for item in selected):
