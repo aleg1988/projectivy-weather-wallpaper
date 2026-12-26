@@ -54,36 +54,33 @@ def make_iphone_prompt(now, weather, daily, scene, latitude, longitude, *, base_
     base = gen.make_prompt(
         now, weather, daily, scene, latitude=latitude, longitude=longitude, portrait=True, base_frame=base_frame
     )
+    framing = (
+        "Compose for a tall 9:19.5 display. Keep the main subject comfortably inside the side edges "
+        "with breathing room around its silhouette. For depth, choose one nearby feature natural to "
+        "this terrain, such as a conifer crown, branching tree or sharply defined rock. Let it rise "
+        "from a side or the lower foreground into the upper-middle clock area, overlapping a small "
+        "part of the future digits. Leave the central opening wide enough for both pairs of digits. "
+        "Let the strongest outline cross just one outer corner of this zone. Lead the eye from the "
+        "lower third toward the horizon through a clear middle distance."
+        if base_frame else
+        "Maintain the existing vertical 9:19.5 framing. Preserve the outline and position of the "
+        "foreground feature rising into the upper-middle clock area. Keep its partial overlap and "
+        "the open space around it consistent as light and weather change. Put listed accents below "
+        "the clock where their footing allows. Retain the layering of near branches, middle-distance "
+        "landmarks and the far skyline without adding a second foreground feature."
+    )
     portrait_rules = (
-        "\n\nIPHONE PORTRAIT COMPOSITION: Compose specifically for a tall "
-        "vertical 9:19.5 screen. Place any listed accents below the clock where the terrain supports them. Keep the main landscape "
-        "elements away from the extreme side edges so they are not visually "
-        "cramped on a phone. Use a single continuous scene, not stacked panels. "
-        "IPHONE LOCK-SCREEN DEPTH EFFECT: deliberately design a clear, "
-        "recognizable foreground subject that iOS can separate from the "
-        "background, such as a nearby conifer crown, a distinct tree with "
-        "branching silhouette, or a sharply defined foreground rock formation. "
-        "Let this foreground subject rise from a side or lower foreground and "
-        "extend into the upper-middle clock area, overlapping part of where the "
-        "lock-screen clock would sit. The sky must always depict the actual "
-        "forecast conditions and time of day: preserve the correct cloud cover, "
-        "cloud layers, cloud shapes, precipitation, fog, visibility, sky color, "
-        "sunlight or moonlight, and atmospheric character from the weather "
-        "context. Never replace overcast, stormy, rainy, snowy, foggy or otherwise "
-        "active weather with a clear, empty or artificially calm sky just to make "
-        "room for the clock. Keep the clock readable through thoughtful placement "
-        "and tonal contrast, not by changing the weather. The foreground subject "
-        "must have crisp natural edges and strong visual separation from the "
-        "distant scenery and sky; do not merge it into the background. Avoid "
-        "placing the most important weather features directly behind the clock. "
-        "This layered "
-        "foreground-over-background arrangement is essential; do not make the "
-        "whole scene uniformly distant or flat. Do not add any text, numbers, "
-        "clock graphics, UI elements or frames. iOS decides whether to enable "
-        "Depth Effect, so compose to support its subject detection without "
-        "guaranteeing that the phone will activate it. "
-        "NIGHT EXPOSURE: retain the existing weather- and moon-dependent night "
-        "lighting rules exactly; do not brighten the scene for phone visibility."
+        "\n\nIPHONE PORTRAIT COMPOSITION: IPHONE LOCK-SCREEN DEPTH EFFECT: " + framing +
+        " Use crisp natural contours and tonal separation from distant scenery for subject detection. "
+        "Let finer branches remain distinct against softer layers behind them. Preserve the forecast "
+        "sky even behind the clock, including cloud cover, precipitation and fog. Keep key weather "
+        "features legible outside the clock area where possible. Favor a simple patch of tone for "
+        "the date above the digits. Keep fine detail away from the lower corners reserved for controls. "
+        "At phone scale, use subtle differences in hue and edge sharpness to distinguish adjacent forms "
+        "even when their values are close. Use local contrast within the available "
+        "light for readability. "
+        "Keep silhouette gaps recognizable on a dimmed display. "
+        "The clock area is a placement guide only. Leave the artwork free of clock graphics and interface elements."
     )
     return base + portrait_rules
 
