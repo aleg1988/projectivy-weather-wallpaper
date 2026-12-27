@@ -151,6 +151,8 @@ def render(args, outdir, now, weather, daily, lat, lon, place, forecast_time):
     prompt = make_iphone_prompt(now, weather, daily, scene, lat, lon, base_frame=reference is None)
 
     print("Device: iPhone portrait")
+    model = gen.daily_model(reference)
+    print("Model:", model)
     prompt = gen.edit_prompt(prompt, reference)
     print("Location:", place, f"({lat:.6f}, {lon:.6f})")
     print("Local time:", now.isoformat())
@@ -166,7 +168,7 @@ def render(args, outdir, now, weather, daily, lat, lon, place, forecast_time):
     # The weather request or lock wait may have crossed 22:00.
     if quiet_hours():
         raise SystemExit(QUIET_EXIT)
-    image_bytes = gen.generate(prompt, env, args.width, args.height, args.timeout, reference)
+    image_bytes = gen.generate(prompt, env, args.width, args.height, args.timeout, reference, model=model)
     if reference is None:
         first_frame = gen.thumbnail(image_bytes)
     saved = publish(image_bytes, outdir, now)
