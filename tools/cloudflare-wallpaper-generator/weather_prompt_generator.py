@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 OPEN_METEO = "https://api.open-meteo.com/v1/forecast"
 GEOCODING = "https://geocoding-api.open-meteo.com/v1/search"
 MODEL = "@cf/black-forest-labs/flux-2-klein-4b"
+BASE_MODEL = "@cf/black-forest-labs/flux-2-klein-9b"
 
 SNOW_COVER_M = 0.01  # Open-Meteo reports snow depth in metres; 1 cm for settled cover.
 
@@ -1392,6 +1393,11 @@ def daily_state(outdir, now):
     return None, None
 
 
+def daily_model(reference):
+    """Use 9B until a daily reference exists, then edit it with 4B."""
+    return BASE_MODEL if reference is None else MODEL
+
+
 def daily_plan(outdir, now):
     key, ref = daily_state(outdir, now)
     if key is None:
@@ -1536,7 +1542,7 @@ def diagnostic_message(error, private):
     return json.dumps(message[:320])
 
 
-def cloudflare_error(status, payload, headers, private=()):
+def cloudflare_error(status, payload, headers, private=(), *, model=None):
     # Log only diagnostic fields. Never dump raw response data, request URLs or credentials.
     errors = payload.get("errors") if isinstance(payload, dict) else None
     error = errors[0] if isinstance(errors, list) and errors else payload
@@ -1546,7 +1552,7 @@ def cloudflare_error(status, payload, headers, private=()):
     reason = {"3036": "daily allocation exhausted", "3040": "capacity temporarily exceeded"}
     detail = f"Cloudflare HTTP {status} code={code} {reason.get(code, '')}"
     if code == "4006":
-        detail += "message=" + diagnostic_message(error, private) + " model=" + MODEL.rsplit("/", 1)[-1]
+        detail += "message=" + diagnostic_message(error, private) + " model=" + (model or MODEL).rsplit("/", 1)[-1]
     ray = headers.get("cf-ray", "")
     if ray and ray.replace("-", "").isalnum():
         detail += f" ray={ray[:48]}"
@@ -1563,7 +1569,8 @@ def cloudflare_error(status, payload, headers, private=()):
     return RuntimeError(detail)
 
 
-def generate(prompt, env, width, height, timeout, reference=None):
+def generate(prompt, env, width, height, timeout, reference=None, *, model=None):
+    model = model or MODEL
     account = env.get("CLOUDFLARE_ACCOUNT_ID")
     token = env.get("CLOUDFLARE_API_TOKEN")
     if not account or not token:
@@ -1572,7 +1579,7 @@ def generate(prompt, env, width, height, timeout, reference=None):
         )
     url = (
         f"https://api.cloudflare.com/client/v4/accounts/{account}"
-        f"/ai/run/{MODEL}"
+        f"/ai/run/{model}"
     )
     boundary = "----ProjectivyWeatherBoundary7MA4YWxkTrZu0gW"
     body = multipart_body({
@@ -1594,9 +1601,9 @@ def generate(prompt, env, width, height, timeout, reference=None):
                 payload = json.loads(exc.read(65536))
             except (ValueError, OSError):
                 payload = {}
-            raise cloudflare_error(exc.code, payload, exc.headers or {}, (token, account, prompt)) from None
+            raise cloudflare_error(exc.code, payload, exc.headers or {}, (token, account, prompt), model=model) from None
     if not payload.get("success"):
-        raise cloudflare_error(200, payload, {}, (token, account, prompt))
+        raise cloudflare_error(200, payload, {}, (token, account, prompt), model=model)
     encoded = payload.get("result", {}).get("image")
     if not encoded:
         raise RuntimeError("Cloudflare response does not contain result.image")
@@ -1705,6 +1712,8 @@ def render(args, outdir, now, weather, daily, lat, lon, place, forecast_time):
     scene, reference = daily_plan(outdir, now)
     prompt = make_prompt(now, weather, daily, scene, lat, lon, base_frame=reference is None)
 
+    model = daily_model(reference)
+    print("Model:", model)
     prompt = edit_prompt(prompt, reference)
     print("Location:", place, f"({lat:.4f}, {lon:.4f})")
     print("Local time:", now.isoformat())
@@ -1717,7 +1726,7 @@ def render(args, outdir, now, weather, daily, lat, lon, place, forecast_time):
         return
 
     env = load_env(args.env)
-    image_bytes = generate(prompt, env, args.width, args.height, args.timeout, reference)
+    image_bytes = generate(prompt, env, args.width, args.height, args.timeout, reference, model=model)
     if reference is None:
         first_frame = thumbnail(image_bytes)
     filename = "weather-" + now.strftime("%Y%m%d-%H%M%S") + ".jpg"
