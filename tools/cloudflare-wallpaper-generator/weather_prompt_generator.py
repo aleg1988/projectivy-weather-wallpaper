@@ -21,7 +21,6 @@ from zoneinfo import ZoneInfo
 OPEN_METEO = "https://api.open-meteo.com/v1/forecast"
 GEOCODING = "https://geocoding-api.open-meteo.com/v1/search"
 MODEL = "@cf/black-forest-labs/flux-2-klein-4b"
-BASE_MODEL = "@cf/black-forest-labs/flux-2-klein-9b"
 
 SNOW_COVER_M = 0.01  # Open-Meteo reports snow depth in metres; 1 cm for settled cover.
 
@@ -1394,8 +1393,8 @@ def daily_state(outdir, now):
 
 
 def daily_model(reference):
-    """Use 9B until a daily reference exists, then edit it with 4B."""
-    return BASE_MODEL if reference is None else MODEL
+    """Use Klein 4B for both daily references and weather edits."""
+    return MODEL
 
 
 def daily_plan(outdir, now):
