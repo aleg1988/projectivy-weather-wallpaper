@@ -321,7 +321,7 @@ def check_generation():
                     assert (out / "latest.jpg").resolve() == images[0]
 
                 assert generate.call_args.args[-1] is None
-                assert generate.call_args.kwargs["model"] == tv.BASE_MODEL
+                assert generate.call_args.kwargs["model"] == tv.MODEL
                 assert "Empty landscape" in generate.call_args.args[0]
                 key, ref = tv.daily_state(out, now)
                 assert key and max(Image.open(BytesIO(ref)).size) < 512
@@ -347,7 +347,7 @@ def check_generation():
                 generate.side_effect = None
                 module.main()
                 assert generate.call_args.args[-1] is None
-                assert generate.call_args.kwargs["model"] == tv.BASE_MODEL
+                assert generate.call_args.kwargs["model"] == tv.MODEL
                 assert "Empty landscape" in generate.call_args.args[0]
                 new_key, _ = tv.daily_state(out, tomorrow)
                 assert new_key and new_key != key
@@ -373,8 +373,7 @@ def check_api():
             assert tv.generate("test", dict(CLOUDFLARE_ACCOUNT_ID="test", CLOUDFLARE_API_TOKEN="test"),
                                1920, 1080, 240, sample, model=tv.daily_model(sample)) == full
             req = urlopen.call_args.args[0]
-            expected = "9b" if sample is None else "4b"
-            assert req.full_url.endswith("/ai/run/@cf/black-forest-labs/flux-2-klein-" + expected)
+            assert req.full_url.endswith("/ai/run/@cf/black-forest-labs/flux-2-klein-4b")
             body = ("Content-Type: " + req.get_header("Content-type") + "\r\n\r\n").encode() + req.data
             parts = BytesParser(policy=default).parsebytes(body)
             fields = {p.get_param("name", header="content-disposition"): p.get_payload(decode=True)
